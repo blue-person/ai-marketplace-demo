@@ -17,7 +17,7 @@ const router = createRouter({
 		{ path: "/", name: "home", component: HomeView },
 		{ path: "/login", name: "login", component: LoginView },
 		{ path: "/register", name: "register", component: RegisterView },
-		{ path: "/directory", name: "directory", component: DirectoryView },
+		{ path: "/directory", name: "directory", component: DirectoryView, meta: { requires_session: true } },
 		{ path: "/dashboard", name: "dashboard", component: DashboardView, meta: { requires_session: true } },
 		{ path: "/credit", name: "credit", component: CreditView, meta: { requires_session: true } },
 		{ path: "/agents", name: "agents", component: AgentsView, meta: { requires_session: true } },

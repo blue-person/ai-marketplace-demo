@@ -4,7 +4,7 @@ This document describes how the parts of the system are connected and which part
 
 ## Request flow
 
-The browser sends every request over HTTPS to `web`, where nginx returns the Vue application and forwards the requests whose path begins with `/api` to the Flask backend over HTTPS. `frontend/nginx.conf` sets the protocols and the security headers of every response, among them the Content Security Policy (CSP). The backend applies the business rules, sends emails to Mailpit and calls `mock-api` whenever it needs the AI service.
+The browser sends every request over HTTPS to `web`, where nginx returns the Vue application and forwards the requests whose path begins with `/api` to the Flask backend over HTTPS. `frontend/nginx.conf` sets the protocols and the security headers of every response, among them the Content Security Policy (CSP), and it leaves the version of nginx out of the `Server` header. The backend applies the business rules, adds `Cache-Control: no-store` to every answer whose path begins with `/api`, errors included, sends emails to Mailpit and calls `mock-api` whenever it needs the AI service.
 
 ```
 browser -(HTTPS)-> web (nginx) -(HTTPS)-> backend (Flask) -(TLS)-> db (MySQL)

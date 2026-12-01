@@ -1,6 +1,6 @@
 # Import libraries
 import logging
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 from werkzeug.exceptions import HTTPException
 
 # Import modules
@@ -28,6 +28,13 @@ def create_app() -> Flask:
 
 	# Check CSRF on every request, so a new route is protected by default
 	app.before_request(security.reject_forged_request)
+
+	# Forbid every cache from storing an answer of the API
+	@app.after_request
+	def forbid_caching(response):
+		if request.path.startswith("/api/"):
+			response.headers["Cache-Control"] = "no-store"
+		return response
 
 	# Register the route blueprints
 	app.register_blueprint(routes_general.bp)

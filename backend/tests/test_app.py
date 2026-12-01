@@ -261,3 +261,37 @@ def test_a_key_does_not_open_the_audit_log(app, monkeypatch):
 	monkeypatch.setattr(security, "current_user", lambda: None)
 	response = app.test_client().get("/api/admin/audit", headers={"Authorization": "Bearer mk_abc"})
 	assert response.status_code == 401
+
+
+# Every answer of the API forbids storage, errors included
+@pytest.mark.parametrize(
+	"method, path, status",
+	[
+		("GET", "/api/config", 200),
+		("GET", "/api/auth/me", 401),
+		("GET", "/api/admin/accounts", 401),
+		("GET", "/api/missing", 404),
+		("GET", "/api/auth/login", 405),
+		("POST", "/api/auth/login", 403),
+	],
+)
+def test_every_api_answer_forbids_caching(app, method, path, status):
+	response = app.test_client().open(path, method=method)
+	assert response.status_code == status
+	assert response.headers["Cache-Control"] == "no-store"
+
+
+# An unexpected error also forbids storage
+def test_an_unexpected_error_forbids_caching(app, monkeypatch):
+	def fail():
+		raise RuntimeError("boom")
+
+	monkeypatch.setitem(app.view_functions, "general.health", fail)
+	response = app.test_client().get("/api/health")
+	assert response.status_code == 500
+	assert response.headers["Cache-Control"] == "no-store"
+
+
+# The directory needs a session
+def test_the_directory_needs_a_session(app):
+	assert app.test_client().get("/api/directory?q=a").status_code == 401

@@ -26,11 +26,11 @@ async function sign_out() {
 		<div class="container">
 			<RouterLink class="navbar-brand" to="/">{{ case_name }}</RouterLink>
 			<ul class="navbar-nav me-auto">
-				<li class="nav-item">
-					<RouterLink class="nav-link" to="/directory">Directory</RouterLink>
-				</li>
 				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/dashboard">Dashboard</RouterLink>
+				</li>
+				<li class="nav-item" v-if="session.user">
+					<RouterLink class="nav-link" to="/directory">Directory</RouterLink>
 				</li>
 				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/credit">Credit</RouterLink>

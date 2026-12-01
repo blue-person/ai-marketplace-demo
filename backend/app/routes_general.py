@@ -49,8 +49,9 @@ def public_config():
 	)
 
 
-# Search active accounts by name
+# Search active accounts by name for a signed in user
 @bp.get("/directory")
+@login_required
 def directory():
 	term = request.args.get("q", "")
 
