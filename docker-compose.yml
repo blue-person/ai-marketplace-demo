@@ -13,8 +13,6 @@ services:
       # Used by database/init/99-app-user.sh to create the user of the application.
       DB_USER: ${DB_USER:?Set DB_USER in the .env file}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the .env file}
-    ports:
-      - "3306:3306"
     volumes:
       - db-data:/var/lib/mysql
       # The .sql files in this folder run only when the volume is first created.
@@ -31,7 +29,8 @@ services:
     # Test mail server that keeps every email the application sends.
     image: axllent/mailpit:v1.31.1
     ports:
-      - "8025:8025"
+      # Only this machine reaches the captured emails
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
   mock-api:
