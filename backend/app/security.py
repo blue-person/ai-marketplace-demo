@@ -117,15 +117,40 @@ def _has_key_header() -> bool:
 	return "Authorization" in request.headers
 
 
-# Refuse a request that changes data without a header and a JSON body that a form of another site cannot send
-def _require_ajax_request() -> None:
+# Refuse a request without the header that only a script of this site can add
+def _require_script_header() -> None:
 	if not request.headers.get(AJAX_HEADER):
 		abort(403, description=f"The {AJAX_HEADER} header is required.")
+
+
+# Refuse a request that changes data without a header and a JSON body that a form of another site cannot send
+def _require_ajax_request() -> None:
+	_require_script_header()
 	if request.mimetype != "application/json":
 		abort(415, description="The request must be JSON.")
 
 
-# Accept the API key of the Authorization header or the session and protect the session against CSRF
+# Check against CSRF each change without a bearer key, which browsers never add alone
+def reject_forged_request() -> None:
+	if request.method in SAFE_METHODS or read_bearer_key(request.headers.get("Authorization", "")) is not None:
+		return
+	_require_ajax_request()
+
+
+# Ask a session for the header on a read that writes, because a page of another origin can send a plain GET
+def script_header_required(view):
+
+	# A request with a bearer key does not use the cookie, so it needs no header
+	@wraps(view)
+	def wrapper(*args, **kwargs):
+		if read_bearer_key(request.headers.get("Authorization", "")) is None:
+			_require_script_header()
+		return view(*args, **kwargs)
+
+	return wrapper
+
+
+# Accept the API key of the Authorization header or the session
 def key_or_session_required(view):
 
 	# Check who sends the request before calling the view
@@ -137,8 +162,6 @@ def key_or_session_required(view):
 				abort(401)
 		elif current_user() is None:
 			abort(401)
-		elif request.method not in SAFE_METHODS:
-			_require_ajax_request()
 		return view(*args, **kwargs)
 
 	return wrapper

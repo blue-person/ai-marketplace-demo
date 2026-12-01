@@ -6,7 +6,14 @@ from . import executions
 from .db import query
 from .money import NotEnoughBalanceError
 from .rbac import EXECUTE_AGENT, LIST_OWN_EXECUTIONS, VIEW_AGENT_EARNINGS, require
-from .security import current_actor, key_or_session_actor, key_or_session_required, login_required, read_json_object
+from .security import (
+	current_actor,
+	key_or_session_actor,
+	key_or_session_required,
+	login_required,
+	read_json_object,
+	script_header_required,
+)
 
 # Blueprint of the execution routes
 bp = Blueprint("executions", __name__, url_prefix="/api")
@@ -41,9 +48,10 @@ def execute_agent(agent_id):
 	return jsonify(execution=execution, balance=balance), 201 if created else 200
 
 
-# List the latest executions of the account with a short summary of each one
+# List the latest executions of the account with a short summary of each one and refund the expired ones
 @bp.get("/executions")
 @key_or_session_required
+@script_header_required
 def list_executions():
 	actor = key_or_session_actor()
 	require(actor, LIST_OWN_EXECUTIONS)

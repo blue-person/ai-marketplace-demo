@@ -72,6 +72,7 @@ def _client(monkeypatch, key_actor=KEY_ACTOR, session_user=SESSION_USER):
 	monkeypatch.setattr(security, "current_user", lambda: session_user)
 	monkeypatch.setattr(security.audit, "record_alone", lambda *args, **kwargs: failures.append(args))
 	app = Flask("test")
+	app.before_request(security.reject_forged_request)
 
 	@app.route("/run", methods=["GET", "POST"])
 	@security.key_or_session_required

@@ -13,6 +13,7 @@ import requests
 BASE_URL = os.environ.get("BASE_URL", "https://localhost:8443/api")
 PASSWORD = os.environ["SEED_PASSWORD"]
 DOMAIN = "marketplace.test"
+SCRIPT_HEADERS = {"X-Requested-With": "fetch"}
 PAUSED_SERVICES = ("dispatcher",)
 RACE_TRANSFERS = 20
 REFUSED_EXTRA = 10
@@ -60,6 +61,9 @@ def sql(statement: str) -> str:
 # Open a session for a test account
 def login(name: str) -> requests.Session:
 	session = requests.Session()
+
+	# The backend refuses a change made with a session without the header that the interface sends
+	session.headers.update(SCRIPT_HEADERS)
 	response = session.post(f"{BASE_URL}/auth/login", json={"email": f"{name}@{DOMAIN}", "password": PASSWORD})
 	response.raise_for_status()
 	return session
@@ -105,7 +109,7 @@ def new_password() -> str:
 def check_duplicate_registration() -> bool:
 	email = f"race{int(time.time())}@{DOMAIN}"
 	body = {"name": "Race", "email": email, "password": new_password(), "role": "developer"}
-	codes = fire([lambda: requests.post(f"{BASE_URL}/auth/register", json=body)] * 20)
+	codes = fire([lambda: requests.post(f"{BASE_URL}/auth/register", json=body, headers=SCRIPT_HEADERS)] * 20)
 	rows = sql(f"SELECT COUNT(*) FROM accounts WHERE email = '{email}'")
 	return report("duplicate registration", codes == {201: 1, 409: 19} and rows == "1", f"{codes}, rows {rows}")
 

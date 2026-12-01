@@ -1,5 +1,5 @@
 # Import libraries
-from flask import Blueprint, abort, current_app, jsonify, request, session
+from flask import Blueprint, abort, current_app, jsonify, session
 
 # Import modules
 from . import audit, login_throttle, mail, sessions
@@ -73,11 +73,6 @@ def _locked_response(seconds: int):
 	return response
 
 
-# Read the JSON object or fall back to the form fields when the body is anything else
-def _data() -> dict:
-	return read_json_object() or request.form.to_dict()
-
-
 # Read the optional profile fields and refuse the ones that are not valid
 def _read_profile(data: dict) -> tuple:
 	organization = str(data.get("organization", "")).strip()
@@ -110,7 +105,7 @@ def _may_sign_in(account: dict) -> bool:
 # Create an account and send a registration email
 @bp.post("/register")
 def register():
-	data = _data()
+	data = read_json_object()
 	name = str(data.get("name", "")).strip()
 	password = str(data.get("password", ""))
 	role = str(data.get("role", ""))
@@ -157,7 +152,7 @@ def register():
 # Check the credentials and start a session
 @bp.post("/login")
 def login():
-	data = _data()
+	data = read_json_object()
 	email = str(data.get("email", "")).strip().lower()
 	password = str(data.get("password", ""))
 

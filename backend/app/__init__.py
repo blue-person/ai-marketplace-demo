@@ -14,6 +14,7 @@ from . import (
 	routes_general,
 	routes_internal,
 	routes_schedules,
+	security,
 )
 from .config import load_config
 
@@ -24,6 +25,9 @@ def create_app() -> Flask:
 
 	app = Flask(__name__)
 	app.config.update(load_config())
+
+	# Check CSRF on every request, so a new route is protected by default
+	app.before_request(security.reject_forged_request)
 
 	# Register the route blueprints
 	app.register_blueprint(routes_general.bp)

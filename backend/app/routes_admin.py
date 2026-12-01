@@ -19,7 +19,14 @@ from .rbac import (
 	require,
 )
 from .registration import REJECTION_REASONS, approve_account, pending_registrations, reject_account
-from .security import authorized_schedule, authorized_target, current_actor, login_required, read_json_object
+from .security import (
+	authorized_schedule,
+	authorized_target,
+	current_actor,
+	login_required,
+	read_json_object,
+	script_header_required,
+)
 
 # Blueprint of the administrator routes
 bp = Blueprint("admin", __name__, url_prefix="/api/admin")
@@ -179,6 +186,7 @@ def _read_audit_filters() -> dict:
 # List a page of audit events and record that the administrator read them
 @bp.get("/audit")
 @login_required
+@script_header_required
 def list_audit_events():
 	actor = current_actor()
 	require(actor, VIEW_AUDIT)
