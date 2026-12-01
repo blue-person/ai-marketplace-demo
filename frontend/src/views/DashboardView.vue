@@ -6,7 +6,7 @@ import { session } from "@/session";
 const account = ref(null);
 const name = ref("");
 const message = ref("");
-const result = ref(null);
+const service = ref(null);
 const new_api_key = ref("");
 const error = ref("");
 
@@ -47,11 +47,11 @@ async function regenerate_key() {
 	}
 }
 
-async function test_external_api() {
+async function check_external_api() {
 	error.value = "";
-	result.value = null;
+	service.value = null;
 	try {
-		result.value = await api("/example/external-api");
+		service.value = await api("/external-api/status");
 	} catch (e) {
 		error.value = e.message;
 	}
@@ -86,11 +86,11 @@ async function test_external_api() {
 		</form>
 		<div v-if="message" class="alert alert-success py-2">{{ message }}</div>
 
-		<h2 class="h5 mt-4">External API</h2>
-		<button class="btn btn-outline-dark btn-sm" @click="test_external_api">
-			Test the external API (simulated)
-		</button>
+		<h2 class="h5 mt-4">AI service</h2>
+		<button class="btn btn-outline-dark btn-sm" @click="check_external_api">Check the status</button>
 		<div v-if="error" class="alert alert-danger py-2 mt-3">{{ error }}</div>
-		<pre v-if="result" class="bg-light border rounded p-3 mt-3 small">{{ JSON.stringify(result, null, 2) }}</pre>
+		<div v-if="service" class="alert py-2 mt-3" :class="service.available ? 'alert-success' : 'alert-warning'">
+			{{ service.message }}
+		</div>
 	</div>
 </template>

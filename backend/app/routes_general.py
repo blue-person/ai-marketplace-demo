@@ -1,4 +1,5 @@
 # Import libraries
+import logging
 from flask import Blueprint, abort, current_app, jsonify, request
 
 # Import modules
@@ -10,12 +11,17 @@ from .rbac import MANAGE_API_KEY, RENAME_ACCOUNT, VIEW_ACCOUNT
 from .registration import MAX_NAME_LENGTH, regenerate_api_key
 from .security import authorized_target, current_actor, current_user, login_required, read_json_object
 
+# Log singleton
+log = logging.getLogger(__name__)
+
 # Blueprint of the general routes
 bp = Blueprint("general", __name__, url_prefix="/api")
 
 # Constants
 PUBLIC_ACCOUNT_COLUMNS = "id, name, email, role, status, organization, country, created_at"
 OWNER_ACCOUNT_COLUMNS = PUBLIC_ACCOUNT_COLUMNS + ", referral_code"
+AVAILABLE_MESSAGE = "The AI service is available."
+UNAVAILABLE_MESSAGE = "The AI service is not available."
 
 
 # Check that the database is reachable
@@ -116,26 +122,31 @@ def create_api_key(account_id):
 	return jsonify(api_key=api_key.key, api_key_prefix=api_key.prefix), 201
 
 
-# Call the configured external API
-@bp.get("/example/external-api")
-@login_required
-def external_api_example():
-	case_key = current_app.config["CASE"]["key"]
-
+# Return None when the external API answers and the reason when it does not
+def _external_api_problem() -> str | None:
 	try:
-		# Serve heart rate samples when the case is healthsync
-		if case_key == "healthsync":
+		if current_app.config["CASE"]["key"] == "healthsync":
 			response = external_api.get(
 				external_api.url("dataPoints"),
 				params={"schema": "heart-rate", "user": current_user()["id"], "days": 1},
 			)
-			return jsonify(source="Open mHealth (simulated)", samples=response.json()[:5])
+			return None if response.ok else f"HTTP {response.status_code}"
 
-		# Other cases call the simulated chat completion endpoint
-		response = external_api.post(
-			external_api.url("chat/completions"),
-			{"model": "simulated/echo-1", "messages": [{"role": "user", "content": "Hello from the application"}]},
-		)
-		return jsonify(source="OpenRouter (simulated)", reply=response.json()["choices"][0]["message"]["content"])
+		# Asking for the list of models generates no text
+		external_api.list_models()
 	except external_api.ExternalApiError as error:
-		return jsonify(error=f"The external API did not respond: {error}"), 502
+		return str(error)
+	return None
+
+
+# Report whether the external API answers without showing any detail of it
+@bp.get("/external-api/status")
+@login_required
+def external_api_status():
+	problem = _external_api_problem()
+
+	# Keep the reason in the log of the server
+	if problem:
+		log.warning("The external API is not available. %s", problem)
+	message = UNAVAILABLE_MESSAGE if problem else AVAILABLE_MESSAGE
+	return jsonify(available=problem is None, message=message)
