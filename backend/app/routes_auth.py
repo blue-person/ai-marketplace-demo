@@ -9,6 +9,7 @@ from .email_address import InvalidEmailError, normalize_email
 from .passwords import (
 	MAX_PASSWORD_LENGTH,
 	PASSWORD_RULES,
+	find_weakness,
 	hash_password,
 	is_acceptable_password,
 	needs_rehash,
@@ -122,6 +123,11 @@ def register():
 		abort(400, description=str(error))
 	if not is_acceptable_password(password):
 		abort(400, description=PASSWORD_RULES)
+
+	# The words of the name and the email count as guesses, and the length was checked first
+	weakness = find_weakness(password, name, email)
+	if weakness:
+		abort(400, description=weakness)
 	organization, country = _read_profile(data)
 	referrer_id = _read_referrer_id(data)
 

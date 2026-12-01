@@ -1,16 +1,20 @@
 # Import libraries
+import re
 import secrets
 import unicodedata
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
+from zxcvbn import zxcvbn
 
 # Constants
 MIN_PASSWORD_LENGTH = 15
 MAX_PASSWORD_LENGTH = 64
+MIN_PASSWORD_SCORE = 3
 PASSWORD_RULES = (
 	f"The password must have between {MIN_PASSWORD_LENGTH} and {MAX_PASSWORD_LENGTH} characters, "
-	"with an uppercase letter, a lowercase letter, a number and a symbol."
+	"with an uppercase letter, a lowercase letter, a number and a symbol, and it must not be easy to guess."
 )
+WORD_SEPARATORS = re.compile(r"[\W_]+")
 TIME_COST = 2
 MEMORY_COST_KIB = 19 * 1024
 PARALLELISM = 1
@@ -36,6 +40,25 @@ def is_acceptable_password(password: str) -> bool:
 	has_number = any(character.isdecimal() for character in password)
 	has_symbol = any(_is_symbol(character) for character in password)
 	return has_uppercase and has_lowercase and has_number and has_symbol
+
+
+# End a sentence of the estimator with one period
+def _as_sentence(text: str) -> str:
+	return text.rstrip(". ") + "."
+
+
+# Return why the password is too easy to guess or None, and the words of the account count as guesses too
+def find_weakness(password: str, *account_texts: str) -> str | None:
+	words = [word for text in account_texts for word in WORD_SEPARATORS.split(text) if word]
+	result = zxcvbn(password, user_inputs=words)
+	if result["score"] >= MIN_PASSWORD_SCORE:
+		return None
+
+	# The warning and the suggestions of the estimator tell the person what to change
+	feedback = result["feedback"]
+	sentences = ["The password is too easy to guess."]
+	sentences += [_as_sentence(text) for text in [feedback["warning"], *feedback["suggestions"]] if text]
+	return " ".join(sentences)
 
 
 # The salt and the settings are stored inside the hash itself

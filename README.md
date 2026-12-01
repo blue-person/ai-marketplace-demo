@@ -137,6 +137,10 @@ set -a && . ./.env && set +a
 REQUESTS_CA_BUNDLE=ca.pem uv run --project backend scripts/concurrency_check.py
 ```
 
+## Password rules
+
+A new password has between 15 and 64 characters, with an uppercase letter, a lowercase letter, a number and a symbol. The backend also asks the estimator zxcvbn how hard the password is to guess, on a scale from 0 to 4, and it refuses a score below 3 with the reason that the estimator gives. The words of the name and of the email count as guesses, so a password made of them gets a lower score. The estimator runs only at sign up, and the accounts that the seed creates are not checked. The rules are the constants `MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_LENGTH` and `MIN_PASSWORD_SCORE` in `backend/app/passwords.py`.
+
 ## Sign in limits and sessions
 
 Each sign in attempt is counted for its email before the password is checked. The tenth failed attempt locks the email for 30 minutes, and each new lock lasts twice as long as the one before, up to 24 hours. A good sign in clears the count and the level. While an email is locked, the route answers 429 with the header `Retry-After` and the minutes that are left, even when the password is right. The count also exists for emails without an account, so the answer does not show which accounts exist. An administrator removes a lock with the Unlock button of the accounts table in the panel.

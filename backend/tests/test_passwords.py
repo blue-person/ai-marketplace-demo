@@ -3,7 +3,15 @@ import pytest
 from argon2 import PasswordHasher
 
 # Import modules
-from app.passwords import MAX_PASSWORD_LENGTH, hash_password, is_acceptable_password, needs_rehash, verify_password
+from app import passwords
+from app.passwords import (
+	MAX_PASSWORD_LENGTH,
+	find_weakness,
+	hash_password,
+	is_acceptable_password,
+	needs_rehash,
+	verify_password,
+)
 
 # Constants
 PASSWORD = "a-correct-horse-battery"
@@ -76,3 +84,67 @@ def test_refuses_a_password_that_lacks_a_kind_of_character(password):
 def test_accepts_unicode_letters_and_symbols():
 	assert is_acceptable_password("Contraseña-ñandú-9") is True
 	assert is_acceptable_password("Contraseñalarga9🙂xx") is True
+
+
+# A password that follows a known pattern gets a reason that the person can act on
+@pytest.mark.parametrize(
+	"password", ["Qwerty123456789!", "P@ssw0rd123456789", "Summer2026!Summer2026!", "Aa1!aaaaaaaaaaaa"]
+)
+def test_a_guessable_password_gets_a_reason(password):
+	reason = find_weakness(password)
+	assert reason.startswith("The password is too easy to guess. ")
+	assert reason.endswith(".")
+	assert ".." not in reason
+
+
+# Passwords that are hard to guess have no weakness
+@pytest.mark.parametrize(
+	"password", ["A-very-long-password-1", "Violin7Harbor!Quartz42", "Tangerine-Violin-Harbor-Quartz1"]
+)
+def test_a_hard_to_guess_password_has_no_weakness(password):
+	assert find_weakness(password) is None
+
+
+# The longest password that the rules allow is scored and does not raise an error
+def test_a_password_of_the_maximum_length_is_scored():
+	assert find_weakness("Violin7Harbor!Quartz42" + "x9Q#" * 10 + "Zk") is None
+	assert len("Violin7Harbor!Quartz42" + "x9Q#" * 10 + "Zk") == MAX_PASSWORD_LENGTH
+
+
+# The words of the name and of the email count as guesses, split at spaces dots and the at sign
+@pytest.mark.parametrize("texts", [("Quokka Smith",), ("Ann Lee", "quokka.smith@marketplace.test")])
+def test_the_words_of_the_account_make_a_password_easier_to_guess(texts):
+	assert find_weakness("Quokka2026!Quokka2026!") is None
+	assert find_weakness("Quokka2026!Quokka2026!", *texts) is not None
+
+
+# Text of the account that has no words does not break the check
+def test_texts_without_words_are_ignored():
+	assert find_weakness("Violin7Harbor!Quartz42", "", "...", "@") is None
+
+
+# Estimator that answers with the score and the feedback that a test chooses
+def _estimator(monkeypatch, score, warning="", suggestions=()):
+	result = {"score": score, "feedback": {"warning": warning, "suggestions": list(suggestions)}}
+	monkeypatch.setattr(passwords, "zxcvbn", lambda password, user_inputs=None: result)
+
+
+# The minimum score is 3, so lower scores get a reason and the others do not
+@pytest.mark.parametrize("score, refused", [(0, True), (1, True), (2, True), (3, False), (4, False)])
+def test_the_minimum_score_is_three(monkeypatch, score, refused):
+	_estimator(monkeypatch, score)
+	assert (find_weakness("Violin7Harbor!Quartz42") is not None) is refused
+
+
+# Each sentence of the reason ends with one period, whether or not the estimator wrote it
+def test_the_reason_joins_the_warning_and_the_suggestions_as_sentences(monkeypatch):
+	_estimator(monkeypatch, 1, "Straight rows of keys are easy to guess", ["Use a longer pattern.", "Add a word"])
+	assert find_weakness("Violin7Harbor!Quartz42") == (
+		"The password is too easy to guess. Straight rows of keys are easy to guess. Use a longer pattern. Add a word."
+	)
+
+
+# An estimator without a warning leaves only the suggestions
+def test_the_reason_without_a_warning_keeps_the_suggestions(monkeypatch):
+	_estimator(monkeypatch, 0, "", ["Add another word."])
+	assert find_weakness("Violin7Harbor!Quartz42") == "The password is too easy to guess. Add another word."

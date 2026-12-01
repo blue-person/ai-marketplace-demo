@@ -25,6 +25,47 @@ def test_the_register_route_does_not_read_a_form():
 	assert "account type" in response.get_data(as_text=True)
 
 
+# Sign up with the first role of the case and the data that the tests choose
+def _register(**changes):
+	client = _client()
+	client.application.config["CASE"] = {"roles": {"company": {"public_registration": True, "requires_approval": True}}}
+	body = {
+		"name": "Test Person",
+		"email": "test.person@marketplace.test",
+		"password": "Violin7Harbor!Quartz42",
+		"role": "company",
+	}
+	return client.post("/api/auth/register", json={**body, **changes})
+
+
+# A password that follows a known pattern is refused with the reason before anything is saved
+def test_the_register_route_refuses_a_guessable_password():
+	response = _register(password="Qwerty123456789!")
+	assert response.status_code == 400
+	assert "too easy to guess" in response.get_data(as_text=True)
+
+
+# The name of the person counts, so a password made of it is refused
+def test_the_register_route_refuses_a_password_made_of_the_name():
+	response = _register(name="Quokka Smith", password="Quokka2026!Quokka2026!")
+	assert response.status_code == 400
+	assert "too easy to guess" in response.get_data(as_text=True)
+
+
+# The email of the person counts too, so a password made of its words is refused
+def test_the_register_route_refuses_a_password_made_of_the_email():
+	response = _register(email="quokka.smith@marketplace.test", password="Quokka2026!Quokka2026!")
+	assert response.status_code == 400
+	assert "too easy to guess" in response.get_data(as_text=True)
+
+
+# A password above the maximum gets the rules and never reaches the estimator, which fails above 72 characters
+def test_the_register_route_checks_the_length_before_the_estimator():
+	response = _register(password="Violin7Harbor!Quartz42" * 4)
+	assert response.status_code == 400
+	assert auth.PASSWORD_RULES in response.get_data(as_text=True)
+
+
 # A link or an image on another page cannot sign the user out with a GET
 def test_logout_refuses_a_get_request():
 	assert _client().get("/api/auth/logout").status_code == 405
