@@ -24,13 +24,22 @@ export const session = reactive({
 		localStorage.removeItem("user");
 	},
 
+	// Only the backend knows if the stored session still works, and a 401 is handled by the hook of the API client
+	async refresh() {
+		if (!this.user) return;
+		await api("/auth/me")
+			.then((data) => this.start(data.user))
+			.catch(() => {});
+	},
+
 	async sign_out() {
 		await api("/auth/logout", { method: "POST" }).catch(() => {});
 		this.user = null;
 		localStorage.removeItem("user");
 	},
 
+	// The session cookie is HttpOnly, so the page only knows the user it stored
 	is_active() {
-		return document.cookie.includes("session=") && this.user !== null;
+		return this.user !== null;
 	},
 });

@@ -4,7 +4,7 @@ This document describes how the parts of the system are connected and which part
 
 ## Request flow
 
-The browser sends every request to `web`, where nginx returns the Vue application and forwards the requests whose path begins with `/api` to the Flask backend. The backend applies the business rules, sends emails to Mailpit and calls `mock-api` whenever it needs the AI service.
+The browser sends every request to `web`, where nginx returns the Vue application and forwards the requests whose path begins with `/api` to the Flask backend. `frontend/nginx.conf` sets the security headers of every response, among them the Content Security Policy (CSP). The backend applies the business rules, sends emails to Mailpit and calls `mock-api` whenever it needs the AI service.
 
 ```
 browser -> web (nginx) -> backend (Flask) -> db (MySQL)
@@ -34,6 +34,6 @@ Every write goes through `transaction()` in `db.py`, which commits at the end of
 
 ## Frontend
 
-The Vue application is in `frontend/src`. Each page is a file in `views`, and the tab Agents of the administrator panel is the component `AdminAgents.vue`, the tab Executions is `AdminExecutions.vue` and the form with the history is `ExecutionsView.vue`, the page of the schedules is `SchedulesView.vue`, the tab Schedules of the panel is `AdminSchedules.vue`, and `api.js` calls a function set in `main.js` when the server answers 401 so the interface goes to the sign in page, the routes are defined in `router/index.js` and `api.js` wraps the calls to the backend. The signed in user is kept in the browser by `session.js`.
+The Vue application is in `frontend/src`. Each page is a file in `views`, and the tab Agents of the administrator panel is the component `AdminAgents.vue`, the tab Executions is `AdminExecutions.vue` and the form with the history is `ExecutionsView.vue`, the page of the schedules is `SchedulesView.vue`, the tab Schedules of the panel is `AdminSchedules.vue`, and `api.js` calls a function set in `main.js` when the server answers 401 so the interface goes to the sign in page, the routes are defined in `router/index.js` and `api.js` wraps the calls to the backend. The signed in user is kept in the browser by `session.js`, which asks the backend about that user when the application loads, because the session cookie cannot be read by scripts. The views show the values that come from users with the interpolation of Vue, which treats them as text.
 
 This description matches the code today and has to be revised whenever a module is added.

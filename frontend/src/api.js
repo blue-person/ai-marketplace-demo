@@ -23,7 +23,7 @@ export async function api(path, { method = "GET", body, headers = {} } = {}) {
 	const response = await fetch(`/api${path}`, options);
 	const data = await response.json().catch(() => ({}));
 	if (response.status === 401 && !path.startsWith("/auth/login") && !path.startsWith("/auth/logout")) {
-		hooks.unauthorized();
+		await hooks.unauthorized();
 	}
 	if (!response.ok) {
 		throw new ApiError(data.error || `Error ${response.status}`, response.status);

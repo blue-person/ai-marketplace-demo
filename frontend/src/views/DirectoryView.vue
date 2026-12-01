@@ -32,7 +32,7 @@ onMounted(search);
 			<button class="btn btn-dark">Search</button>
 		</form>
 		<p v-if="searched" class="text-secondary">
-		Results for: <strong>{{ searched }}</strong>
+			Results for: <strong>{{ searched }}</strong>
 		</p>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 		<ul class="list-group">

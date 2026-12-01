@@ -39,11 +39,13 @@ def load_config() -> dict:
 	# Use the environment URL when set and the case default otherwise
 	external_url = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or case["external_api"]["simulator_url"]
 
-	# The frontend reads the session cookie to detect an open session
+	# Keep the session cookie away from scripts, plain HTTP and other sites
 	return {
 		"SECRET_KEY": os.environ["SECRET_KEY"],
 		"SESSION_COOKIE_NAME": "session",
-		"SESSION_COOKIE_HTTPONLY": False,
+		"SESSION_COOKIE_HTTPONLY": True,
+		"SESSION_COOKIE_SECURE": True,
+		"SESSION_COOKIE_SAMESITE": "Lax",
 		"PERMANENT_SESSION_LIFETIME": timedelta(seconds=ABSOLUTE_TIMEOUT_SECONDS),
 		"CASE": case,
 		"DB": db_params(),
