@@ -139,7 +139,7 @@ def external_api_example():
 		# Other cases call the simulated chat completion endpoint
 		response = external_api.post(
 			external_api.url("chat/completions"),
-			{"model": "simulated/echo-1", "messages": [{"role": "user", "content": "Hello from the template"}]},
+			{"model": "simulated/echo-1", "messages": [{"role": "user", "content": "Hello from the application"}]},
 		)
 		return jsonify(source="OpenRouter (simulated)", reply=response.json()["choices"][0]["message"]["content"])
 	except external_api.ExternalApiError as error:

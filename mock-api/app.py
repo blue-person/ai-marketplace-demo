@@ -3,7 +3,7 @@ import hashlib
 import random
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from flask import Flask, jsonify, request
 
 # Flask app singleton
@@ -133,7 +133,7 @@ def data_points():
 	per_day = 24 if schema in ("heart-rate", "oxygen-saturation") else 1
 
 	# Current UTC time truncated to the start of the hour
-	now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+	now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
 
 	# The shape follows Open mHealth without copying it exactly
 	points = []

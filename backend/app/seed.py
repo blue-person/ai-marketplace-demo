@@ -251,11 +251,16 @@ def main() -> int:
 		# Create the administrator account from ADMIN_EMAIL and ADMIN_PASSWORD
 		admin = {
 			"name": "Administrator",
-			"email": os.environ.get("ADMIN_EMAIL", "admin@template.test"),
+			"email": os.environ.get("ADMIN_EMAIL", "admin@marketplace.test"),
 			"role": "admin",
 		}
-		created += create_account(cursor, admin, os.environ.get("ADMIN_PASSWORD", "admin123"), "active")
+		admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
+		created += create_account(cursor, admin, admin_password, "active")
 		admin_id = find_account_id(cursor, admin["email"])
+
+		# The other administrators of the case share that password and not the one of the test accounts
+		for account in case.get("admin_accounts", []):
+			created += create_account(cursor, account, admin_password, "active")
 
 		# Create the accounts of the system with a password nobody knows because they never sign in
 		for account in case.get("system_accounts", []):

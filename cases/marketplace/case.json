@@ -15,6 +15,9 @@
   "system_accounts": [
     {"name": "Platform", "email": "platform@marketplace.test", "role": "system"}
   ],
+  "admin_accounts": [
+    {"name": "Second Administrator", "email": "admin2@marketplace.test", "role": "admin"}
+  ],
   "test_accounts": [
     {"name": "Developer One", "email": "dev1@marketplace.test", "role": "developer", "organization": "Dev Studio One", "country": "CO"},
     {"name": "Developer Two", "email": "dev2@marketplace.test", "role": "developer", "organization": "Dev Studio Two", "country": "MX"},

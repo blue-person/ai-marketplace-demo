@@ -22,7 +22,7 @@ Any change of balance should run in a single transaction that locks the rows inv
 
 The unit tests are in `backend/tests` and run from `backend` with `uv run python -m pytest tests`. How a test should be chosen and written is described in `docs/TESTS.md`, and the reasons are in the decision "Tests only for a named behaviour" of `DECISIONS.md`, and the concurrency script `scripts/concurrency_check.py` checks the parts that need MySQL.
 
-A decision is added to `docs/DECISIONS.md` when a choice was made between options and someone could ask later why. It takes a title with the date and one paragraph, and the assistant can write it when asked to register the decision.
+A decision is added to `docs/DECISIONS.md` when a choice was made between options and someone could ask later why. It takes a title with the date and one paragraph.
 
 ## Before delivering
 

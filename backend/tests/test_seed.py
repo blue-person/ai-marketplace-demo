@@ -9,6 +9,12 @@ from app.schedules import validate_schedule
 from app.seed import read_service_key
 
 
+# The administrator of the environment needs at least one more in the case to offer two accounts of the role
+def test_the_case_adds_a_second_administrator(monkeypatch):
+	monkeypatch.setenv("CASE", "marketplace")
+	assert [account["role"] for account in load_case()["admin_accounts"]] == ["admin"]
+
+
 # A key of 32 characters is the shortest that is accepted
 def test_accepts_a_service_key_of_32_characters(monkeypatch):
 	monkeypatch.setenv("ROBOT_KEY", "k" * 32)
