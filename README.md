@@ -97,3 +97,10 @@ The structure of the code is explained in `docs/ARCHITECTURE.md`, the rules for 
 ## Common problems
 
 If a port is already in use, change the number on the left of the matching `ports` entry in `docker-compose.yml`. A change in a `.sql` file appears only after `docker compose down -v`, because those scripts run when the database volume is first created. For the same reason, a change of `DB_USER` or `DB_PASSWORD` after the first start needs `docker compose down -v` as well. When the `seed` service fails, its log is available with `docker compose logs seed`.
+
+If the `seed` service reports an error related to `WORKER_API_KEY` or `DISPATCHER_API_KEY`, check that both variables are defined in `.env`, that they are different from each other, and that each one has at least 32 characters. After changing these values, recreate the environment with:
+
+```bash
+docker compose down -v
+docker compose up -d --build
+```
