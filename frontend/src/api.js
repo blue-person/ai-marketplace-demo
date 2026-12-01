@@ -13,11 +13,10 @@ export async function api(path, { method = "GET", body, headers = {} } = {}) {
 	const options = {
 		method,
 		credentials: "include",
-		headers: { Accept: "application/json", ...headers },
+		headers: { Accept: "application/json", "X-Requested-With": "fetch", ...headers },
 	};
 	if (method !== "GET") {
 		options.headers["Content-Type"] = "application/json";
-		options.headers["X-Requested-With"] = "fetch";
 		options.body = JSON.stringify(body ?? {});
 	}
 	const response = await fetch(`/api${path}`, options);
