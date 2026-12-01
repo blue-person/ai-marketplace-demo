@@ -3,9 +3,11 @@ import json
 import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlsplit
 
 # Import modules
 from .sessions import ABSOLUTE_TIMEOUT_SECONDS
+from .tls import ca_file
 
 # Constants
 CASES_ROOT = Path(__file__).resolve().parents[2] / "cases"
@@ -20,7 +22,7 @@ def load_case() -> dict:
 	return data
 
 
-# Build the MySQL connection parameters from the environment
+# Build MySQL parameters that require TLS and check the authority and server name
 def db_params() -> dict:
 	return {
 		"host": os.environ.get("DB_HOST", "db"),
@@ -29,15 +31,28 @@ def db_params() -> dict:
 		"password": os.environ["DB_PASSWORD"],
 		"database": os.environ.get("MYSQL_DATABASE", "app"),
 		"connection_timeout": 5,
+		"ssl_ca": ca_file(),
+		"ssl_verify_cert": True,
+		"ssl_verify_identity": True,
+		"tls_versions": ["TLSv1.3"],
 	}
+
+
+# Pick the address of the external API and the authorities that verify it
+def external_api_settings(case: dict) -> dict:
+	custom_url = os.environ.get("EXTERNAL_API_BASE_URL", "").strip()
+	address = custom_url or case["external_api"]["simulator_url"]
+	if urlsplit(address).scheme != "https":
+		raise RuntimeError("EXTERNAL_API_BASE_URL must start with https://")
+
+	# The local authority signs only the simulator and other services use the public authorities
+	verify = True if custom_url else ca_file()
+	return {"EXTERNAL_API_BASE_URL": address.rstrip("/"), "EXTERNAL_API_VERIFY": verify}
 
 
 # Build the Flask configuration values from the environment and the case
 def load_config() -> dict:
 	case = load_case()
-
-	# Use the environment URL when set and the case default otherwise
-	external_url = os.environ.get("EXTERNAL_API_BASE_URL", "").strip() or case["external_api"]["simulator_url"]
 
 	# Keep the session cookie away from scripts, plain HTTP and other sites
 	return {
@@ -52,6 +67,6 @@ def load_config() -> dict:
 		"SMTP_HOST": os.environ.get("SMTP_HOST", "mailpit"),
 		"SMTP_PORT": int(os.environ.get("SMTP_PORT", "1025")),
 		"MAIL_FROM": os.environ.get("MAIL_FROM", f"no-reply@{case['key']}.test"),
-		"EXTERNAL_API_BASE_URL": external_url.rstrip("/"),
+		**external_api_settings(case),
 		"EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),
 	}

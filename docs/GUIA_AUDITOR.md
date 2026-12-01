@@ -32,8 +32,8 @@ docker compose up --build
 
 La primera vez tarda varios minutos porque descarga imágenes y librerías. Cuando termine:
 
-- Aplicación: http://localhost:8080
-- Correos que envía la aplicación: http://localhost:8025
+- Aplicación: https://localhost:8443
+- Correos que envía la aplicación: https://localhost:8025
 
 Si el grupo indicó pasos adicionales en `ENTREGA.md`, sígalos.
 
@@ -61,6 +61,6 @@ Esto borra la base de datos y vuelve a crear las cuentas de prueba.
 | Síntoma | Qué revisar |
 |---|---|
 | `env file ... not found` | No creó el `.env`. |
-| Un puerto está ocupado (8080, 8025 o 3306) | Cambie el puerto de la izquierda en la sección `ports` del servicio en `docker-compose.yml`. |
+| Un puerto está ocupado (8443, 8025 o 3306) | Cambie el puerto de la izquierda en la sección `ports` del servicio en `docker-compose.yml`. |
 | `seed` o `backend` no arrancan | `docker compose logs seed` y `docker compose logs backend`. Si el error está en el código del grupo, regístrelo y avise al docente. |
 | La aplicación no arranca en absoluto | Avise al docente con el log. Que una entrega no arranque también es un hallazgo. |

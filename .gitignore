@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+# Certificates copied out of the containers
+*.pem
 
 # Dependencies and build output
 node_modules/

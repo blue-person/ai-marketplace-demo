@@ -19,7 +19,7 @@ Se siguen estos pasos en orden, desde una terminal.
 2. Cree el archivo de configuración con `cp .env.example .env`.
 3. Abra `.env` y cambie cada valor `change-me` por un secreto propio. Las claves `WORKER_API_KEY` y `DISPATCHER_API_KEY` deben ser distintas y tener al menos 32 caracteres.
 4. Construya y levante todos los servicios con `docker compose up --build`.
-5. Cuando termine la construcción, abra `http://localhost:8080` para usar la aplicación y `http://localhost:8025` para ver los correos que envía.
+5. Cuando termine la construcción, abra `https://localhost:8443` para usar la aplicación y `https://localhost:8025` para ver los correos que envía. Los certificados los firma una autoridad certificadora propia que se crea al arrancar, así que el navegador muestra una advertencia en cada dirección que se debe aceptar. El `README.md` explica cómo copiar el certificado de la autoridad (`ca.pem`) para confiar en ella.
 
 Para volver a empezar con la base de datos limpia, se ejecuta `docker compose down -v` y luego el paso 4.
 

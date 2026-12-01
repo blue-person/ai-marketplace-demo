@@ -10,7 +10,7 @@ from decimal import ROUND_DOWN, Decimal
 import requests
 
 # Constants
-BASE_URL = os.environ.get("BASE_URL", "http://localhost:8080/api")
+BASE_URL = os.environ.get("BASE_URL", "https://localhost:8443/api")
 PASSWORD = os.environ["SEED_PASSWORD"]
 DOMAIN = "marketplace.test"
 PAUSED_SERVICES = ("dispatcher",)

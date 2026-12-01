@@ -16,7 +16,7 @@ RUN useradd --create-home --uid 10002 mock
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen
 
-COPY app.py .
+COPY app.py gunicorn.conf.py ./
 USER mock
 EXPOSE 9000
-CMD ["gunicorn", "--bind", "0.0.0.0:9000", "--workers", "2", "--threads", "4", "--access-logfile", "-", "app:app"]
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "app:app"]

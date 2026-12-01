@@ -23,7 +23,7 @@ class FakeResponse:
 # Answer the next request of the module with the given response
 def _answer(monkeypatch, response):
 	monkeypatch.setattr(external_api, "get", lambda address, params=None: response)
-	monkeypatch.setattr(external_api, "url", lambda path: f"http://api.test/{path}")
+	monkeypatch.setattr(external_api, "url", lambda path: f"https://api.test/{path}")
 
 
 # The identifiers are read from the data list
@@ -57,7 +57,7 @@ def test_list_models_refuses_a_body_that_is_not_json(monkeypatch):
 # The address of the models list is built from the configured base
 def test_list_models_asks_for_the_models_path(monkeypatch):
 	asked = []
-	monkeypatch.setattr(external_api, "url", lambda path: asked.append(path) or f"http://api.test/{path}")
+	monkeypatch.setattr(external_api, "url", lambda path: asked.append(path) or f"https://api.test/{path}")
 	monkeypatch.setattr(external_api, "get", lambda address, params=None: FakeResponse(body={"data": []}))
 	with Flask("test").app_context():
 		external_api.list_models()
@@ -67,7 +67,7 @@ def test_list_models_asks_for_the_models_path(monkeypatch):
 # Answer the next post with the given response and keep the body that was sent
 def _answer_post(monkeypatch, response):
 	sent = []
-	monkeypatch.setattr(external_api, "url", lambda path: f"http://api.test/{path}")
+	monkeypatch.setattr(external_api, "url", lambda path: f"https://api.test/{path}")
 	monkeypatch.setattr(external_api, "post", lambda address, body: sent.append((address, body)) or response)
 	return sent
 
@@ -78,7 +78,7 @@ def test_chat_completion_sends_the_prompt_and_returns_the_text(monkeypatch):
 	sent = _answer_post(monkeypatch, FakeResponse(body=body))
 	assert external_api.chat_completion("a/one", "Hello") == "Hello back"
 	assert sent == [
-		("http://api.test/chat/completions", {"model": "a/one", "messages": [{"role": "user", "content": "Hello"}]})
+		("https://api.test/chat/completions", {"model": "a/one", "messages": [{"role": "user", "content": "Hello"}]})
 	]
 
 
@@ -116,3 +116,30 @@ def test_chat_completion_refuses_a_body_that_is_not_json(monkeypatch):
 	_answer_post(monkeypatch, FakeResponse(invalid_json=True))
 	with pytest.raises(external_api.ExternalApiError):
 		external_api.chat_completion("a/one", "Hello")
+
+
+# Application that holds the values the module reads from the configuration
+def _app():
+	app = Flask("test")
+	app.config.update(EXTERNAL_API_KEY="secret", EXTERNAL_API_VERIFY="/certs/ca/ca.pem")
+	return app
+
+
+# Every request verifies the certificate with the configured authorities
+@pytest.mark.parametrize("method, arguments", [("get", ()), ("post", ({},))])
+def test_a_request_verifies_the_certificate(monkeypatch, method, arguments):
+	sent = {}
+	monkeypatch.setattr(external_api.requests, method, lambda address, **options: sent.update(options))
+	with _app().app_context():
+		getattr(external_api, method)("https://api.test/models", *arguments)
+	assert sent["verify"] == "/certs/ca/ca.pem"
+
+
+# An address without TLS is refused before anything is sent
+@pytest.mark.parametrize("method, arguments", [("get", ()), ("post", ({},))])
+def test_a_request_without_tls_is_not_sent(monkeypatch, method, arguments):
+	sent = []
+	monkeypatch.setattr(external_api.requests, method, lambda address, **options: sent.append(address))
+	with _app().app_context(), pytest.raises(external_api.ExternalApiError):
+		getattr(external_api, method)("http://api.test/models", *arguments)
+	assert sent == []

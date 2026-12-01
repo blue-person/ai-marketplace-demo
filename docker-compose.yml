@@ -5,8 +5,37 @@
 name: ai-marketplace-demo
 
 services:
+  certs:
+    # Runs once before the others to create the certificate authority and the certificate of each server.
+    build: ./certs
+    volumes:
+      - tls-ca:/certs/ca
+      - tls-web:/certs/servers/web
+      - tls-backend:/certs/servers/backend
+      - tls-db:/certs/servers/db
+      - tls-mailpit:/certs/servers/mailpit
+      - tls-mock-api:/certs/servers/mock-api
+      # Pair of the development server of the interface, which is copied to the host only to run npm run dev
+      - tls-dev:/certs/servers/dev
+    # The key of the certificate authority exists only in memory
+    tmpfs:
+      - /work
+    network_mode: none
+    restart: "no"
+
   db:
     image: mysql:8.4
+    # Accept only connections with TLS 1.3. The local socket used by the init scripts counts as secure.
+    command:
+      - --ssl-ca=/certs/ca/ca.pem
+      - --ssl-cert=/certs/server/cert.pem
+      - --ssl-key=/certs/server/key.pem
+      - --require-secure-transport=ON
+      - --tls-version=TLSv1.3
+      # Stop at startup when a certificate is missing or wrong
+      - --tls-certificates-enforced-validation=ON
+      # The application does not use the second port of the X Protocol
+      - --mysqlx=0
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the .env file}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -17,8 +46,14 @@ services:
       - db-data:/var/lib/mysql
       # The .sql files in this folder run only when the volume is first created.
       - ./database/init:/docker-entrypoint-initdb.d:ro
+      - tls-ca:/certs/ca:ro
+      - tls-db:/certs/server:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_ROOT_PASSWORD\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      # The ping needs no password and succeeds only when the server answers over verified TLS
+      test: ["CMD", "mysqladmin", "ping", "-h", "db", "--ssl-mode=VERIFY_IDENTITY", "--ssl-ca=/certs/ca/ca.pem", "--silent"]
       interval: 5s
       timeout: 5s
       retries: 30
@@ -28,14 +63,30 @@ services:
   mailpit:
     # Test mail server that keeps every email the application sends.
     image: axllent/mailpit:v1.31.1
+    environment:
+      MP_UI_TLS_CERT: /certs/server/cert.pem
+      MP_UI_TLS_KEY: /certs/server/key.pem
+      MP_SMTP_TLS_CERT: /certs/server/cert.pem
+      MP_SMTP_TLS_KEY: /certs/server/key.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
     ports:
       # Only this machine reaches the captured emails
       - "127.0.0.1:8025:8025"
+    volumes:
+      - tls-mailpit:/certs/server:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   mock-api:
     # Simulated OpenRouter AI service, so no real key is needed.
     build: ./mock-api
+    volumes:
+      - tls-mock-api:/certs/server:ro
+    depends_on:
+      certs:
+        condition: service_completed_successfully
     restart: unless-stopped
 
   seed:
@@ -54,9 +105,14 @@ services:
       JOHN_ADMIN_PASSWORD: ${JOHN_ADMIN_PASSWORD:?Set JOHN_ADMIN_PASSWORD in the .env file}
       JANE_ADMIN_PASSWORD: ${JANE_ADMIN_PASSWORD:?Set JANE_ADMIN_PASSWORD in the .env file}
       SEED_PASSWORD: ${SEED_PASSWORD:?Set SEED_PASSWORD in the .env file}
+      TLS_CA_FILE: /certs/ca/ca.pem
       WORKER_API_KEY: ${WORKER_API_KEY:?Set WORKER_API_KEY in the .env file}
       DISPATCHER_API_KEY: ${DISPATCHER_API_KEY:?Set DISPATCHER_API_KEY in the .env file}
+    volumes:
+      - tls-ca:/certs/ca:ro
     depends_on:
+      certs:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
     restart: "no"
@@ -76,7 +132,13 @@ services:
       SMTP_HOST: mailpit
       EXTERNAL_API_BASE_URL: ${EXTERNAL_API_BASE_URL:-}
       EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
+      TLS_CA_FILE: /certs/ca/ca.pem
+    volumes:
+      - tls-ca:/certs/ca:ro
+      - tls-backend:/certs/server:ro
     depends_on:
+      certs:
+        condition: service_completed_successfully
       db:
         condition: service_healthy
       seed:
@@ -86,7 +148,7 @@ services:
       mock-api:
         condition: service_started
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      test: ["CMD", "python", "-c", "import ssl, urllib.request; urllib.request.urlopen('https://backend:8000/api/health', timeout=3, context=ssl.create_default_context(cafile='/certs/ca/ca.pem'))"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -97,12 +159,17 @@ services:
     # C++ robot that approves the complete registrations through the backend on a timer.
     build: ./worker
     environment:
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: https://backend:8000
+      TLS_CA_FILE: /certs/ca/ca.pem
       ROBOT_TASK: approvals
       WORKER_API_KEY: ${WORKER_API_KEY:?Set WORKER_API_KEY in the .env file}
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-60}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - tls-ca:/certs/ca:ro
     depends_on:
+      certs:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     restart: unless-stopped
@@ -111,7 +178,8 @@ services:
     # Same C++ robot with the dispatch task. It launches the due scheduled executions through the backend every second.
     build: ./worker
     environment:
-      BACKEND_URL: http://backend:8000
+      BACKEND_URL: https://backend:8000
+      TLS_CA_FILE: /certs/ca/ca.pem
       ROBOT_TASK: dispatch
       # The robot reads its key from WORKER_API_KEY and here it receives the key of the dispatch account.
       WORKER_API_KEY: ${DISPATCHER_API_KEY:?Set DISPATCHER_API_KEY in the .env file}
@@ -119,20 +187,37 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     # A launch can take up to 25 seconds, so Docker waits longer than its default of 10 before it kills the robot.
     stop_grace_period: 30s
+    volumes:
+      - tls-ca:/certs/ca:ro
     depends_on:
+      certs:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     restart: unless-stopped
 
   web:
-    # Serves the Vue interface and forwards /api to the backend.
+    # Serves the Vue interface over HTTPS and forwards /api to the backend.
     build: ./frontend
     ports:
-      - "8080:80"
+      - "8443:443"
+    volumes:
+      # Made by the certs service, with the public certificate of the authority and the pair of this server only.
+      - tls-ca:/certs/ca:ro
+      - tls-web:/certs/server:ro
     depends_on:
+      certs:
+        condition: service_completed_successfully
       backend:
         condition: service_healthy
     restart: unless-stopped
 
 volumes:
   db-data:
+  tls-ca:
+  tls-web:
+  tls-backend:
+  tls-db:
+  tls-mailpit:
+  tls-mock-api:
+  tls-dev:

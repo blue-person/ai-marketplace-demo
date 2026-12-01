@@ -25,6 +25,9 @@ static volatile sig_atomic_t stop_requested = 0;
 // Ask the main loop to stop when the container receives a signal
 static void handle_signal(int) { stop_requested = 1; }
 
+// File with the certificate of the only authority that the robot trusts
+static std::string ca_file;
+
 // Levels of the log from the most detailed to the most serious
 enum class Level { Debug, Info, Warn, Error };
 
@@ -74,7 +77,7 @@ struct Reply {
     std::string body;
 };
 
-// Send a GET or an empty POST with the API key in the Authorization header
+// Send a GET or an empty POST over verified TLS with the API key in the Authorization header
 static Reply send_request(const std::string& method, const std::string& url, const std::string& api_key,
                           long timeout_seconds) {
     Reply reply;
@@ -85,7 +88,14 @@ static Reply send_request(const std::string& method, const std::string& url, con
     curl_slist* headers = curl_slist_append(nullptr, header.c_str());
     curl_easy_setopt(curl, CURLOPT_URL, url.c_str());
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, headers);
-    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
+    curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_3));
+
+    // Trust only the local authority and not the folder of public authorities of the system
+    curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file.c_str());
+    curl_easy_setopt(curl, CURLOPT_CAPATH, nullptr);
+    char detail[CURL_ERROR_SIZE] = "";
+    curl_easy_setopt(curl, CURLOPT_ERRORBUFFER, detail);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, timeout_seconds);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, collect);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, &reply.body);
@@ -94,8 +104,11 @@ static Reply send_request(const std::string& method, const std::string& url, con
         curl_easy_setopt(curl, CURLOPT_POSTFIELDS, "");
     }
 
-    if (curl_easy_perform(curl) == CURLE_OK) {
+    const CURLcode result = curl_easy_perform(curl);
+    if (result == CURLE_OK) {
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &reply.code);
+    } else {
+        log(Level::Warn, std::string("The request failed. ") + (detail[0] ? detail : curl_easy_strerror(result)));
     }
     curl_slist_free_all(headers);
     curl_easy_cleanup(curl);
@@ -264,7 +277,7 @@ int main() {
     const char* backend_env = getenv("BACKEND_URL");
     const char* key_env = getenv("WORKER_API_KEY");
     const char* interval_env = getenv("WORKER_INTERVAL_SECONDS");
-    std::string backend_url = backend_env ? backend_env : "http://backend:8000";
+    std::string backend_url = backend_env ? backend_env : "https://backend:8000";
     int interval = interval_env ? atoi(interval_env) : 60;
 
     // An unknown LOG_LEVEL keeps INFO and is reported once the log is ready
@@ -289,6 +302,20 @@ int main() {
         return 1;
     }
     std::string api_key = key_env;
+
+    // The key never travels without TLS
+    if (backend_url.rfind("https://", 0) != 0) {
+        log(Level::Error, "BACKEND_URL must start with https://");
+        return 1;
+    }
+
+    // Without the certificate of the authority the backend cannot be verified
+    const char* ca_env = getenv("TLS_CA_FILE");
+    if (!ca_env || !*ca_env || access(ca_env, R_OK) != 0) {
+        log(Level::Error, "TLS_CA_FILE must point to the certificate of the certificate authority");
+        return 1;
+    }
+    ca_file = ca_env;
 
     curl_global_init(CURL_GLOBAL_DEFAULT);
     log(Level::Info, std::string("Started the ") + (task == Task::Dispatch ? "dispatch" : "approval") +

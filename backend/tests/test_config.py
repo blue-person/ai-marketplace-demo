@@ -1,0 +1,58 @@
+# Import libraries
+import pytest
+
+# Import modules
+from app.config import db_params, load_config
+
+
+# Set the required variables and a certificate file for the authority
+@pytest.fixture
+def ca_path(monkeypatch, tmp_path):
+	path = tmp_path / "ca.pem"
+	path.write_text("certificate")
+	for name in ("SECRET_KEY", "DB_USER", "DB_PASSWORD"):
+		monkeypatch.setenv(name, "value")
+	monkeypatch.setenv("CASE", "marketplace")
+	monkeypatch.setenv("TLS_CA_FILE", str(path))
+	monkeypatch.delenv("EXTERNAL_API_BASE_URL", raising=False)
+	return str(path)
+
+
+# The simulator is verified only against the local authority
+def test_the_simulator_is_verified_with_the_local_authority(ca_path):
+	config = load_config()
+	assert config["EXTERNAL_API_BASE_URL"].startswith("https://mock-api:9000/")
+	assert config["EXTERNAL_API_VERIFY"] == ca_path
+
+
+# Another service is verified only against the public authorities
+def test_another_service_is_verified_with_the_public_authorities(monkeypatch, ca_path):
+	monkeypatch.setenv("EXTERNAL_API_BASE_URL", "https://api.example.test/v1/")
+	config = load_config()
+	assert config["EXTERNAL_API_BASE_URL"] == "https://api.example.test/v1"
+	assert config["EXTERNAL_API_VERIFY"] is True
+
+
+# An address without TLS stops the application
+@pytest.mark.parametrize("address", ["http://api.example.test/v1", "api.example.test/v1", "ftp://api.example.test"])
+def test_an_address_without_tls_is_refused(monkeypatch, ca_path, address):
+	monkeypatch.setenv("EXTERNAL_API_BASE_URL", address)
+	with pytest.raises(RuntimeError, match="https"):
+		load_config()
+
+
+# A missing certificate of the authority stops the application
+@pytest.mark.parametrize("path", ["", "/nonexistent/ca.pem"])
+def test_a_missing_authority_certificate_is_refused(monkeypatch, ca_path, path):
+	monkeypatch.setenv("TLS_CA_FILE", path)
+	with pytest.raises(RuntimeError, match="TLS_CA_FILE"):
+		load_config()
+
+
+# The database connection requires TLS 1.3 and verifies the identity of the server
+def test_the_database_connection_verifies_the_server(ca_path):
+	params = db_params()
+	assert params["ssl_ca"] == ca_path
+	assert params["ssl_verify_cert"] is True
+	assert params["ssl_verify_identity"] is True
+	assert params["tls_versions"] == ["TLSv1.3"]

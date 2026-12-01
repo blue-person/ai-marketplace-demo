@@ -46,5 +46,5 @@
     {"account": "company2@marketplace.test", "developer": "dev2@marketplace.test", "agent": "Support Assistant", "kind": "conditional", "prompt": "Draft an answer for the oldest open support ticket.", "threshold_usd": "50.00", "cooldown_every": 1, "cooldown_unit": "hours"},
     {"account": "dev2@marketplace.test", "developer": "dev1@marketplace.test", "agent": "Code Reviewer", "kind": "recurring", "prompt": "Review the last change of the main branch.", "every": 1, "unit": "days", "status": "paused"}
   ],
-  "external_api": {"name": "OpenRouter (simulated)", "simulator_url": "http://mock-api:9000/openrouter/api/v1"}
+  "external_api": {"name": "OpenRouter (simulated)", "simulator_url": "https://mock-api:9000/openrouter/api/v1"}
 }

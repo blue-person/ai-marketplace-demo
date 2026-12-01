@@ -1,4 +1,5 @@
 # Import libraries
+from urllib.parse import urlsplit
 import requests
 from flask import current_app
 
@@ -22,18 +23,28 @@ def url(path: str) -> str:
 	return f"{current_app.config['EXTERNAL_API_BASE_URL']}/{path.lstrip('/')}"
 
 
+# Refuse an address that would send the key without TLS
+def _require_https(address: str):
+	if urlsplit(address).scheme != "https":
+		raise ExternalApiError("Only https addresses are allowed")
+
+
 # Send a GET request and turn network errors into ExternalApiError
 def get(address: str, params: dict | None = None) -> requests.Response:
+	_require_https(address)
+	verify = current_app.config["EXTERNAL_API_VERIFY"]
 	try:
-		return requests.get(address, params=params, headers=_headers(), timeout=15)
+		return requests.get(address, params=params, headers=_headers(), timeout=15, verify=verify)
 	except requests.RequestException as error:
 		raise ExternalApiError(str(error)) from error
 
 
 # Send a POST request with a JSON body and turn network errors into ExternalApiError
 def post(address: str, body: dict) -> requests.Response:
+	_require_https(address)
+	verify = current_app.config["EXTERNAL_API_VERIFY"]
 	try:
-		return requests.post(address, json=body, headers=_headers(), timeout=15)
+		return requests.post(address, json=body, headers=_headers(), timeout=15, verify=verify)
 	except requests.RequestException as error:
 		raise ExternalApiError(str(error)) from error
 

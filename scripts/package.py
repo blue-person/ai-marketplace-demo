@@ -31,6 +31,7 @@ EXCLUDED_DIRECTORIES = {
 EXCLUDED_FILES = [
 	".env",
 	".env.*",
+	"*.pem",
 	"*.pyc",
 	"*.o",
 	".DS_Store",

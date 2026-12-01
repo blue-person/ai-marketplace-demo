@@ -17,6 +17,6 @@
   ],
   "external_api": {
     "name": "Open mHealth (simulated)",
-    "simulator_url": "http://mock-api:9000/openmhealth/v1"
+    "simulator_url": "https://mock-api:9000/openmhealth/v1"
   }
 }
