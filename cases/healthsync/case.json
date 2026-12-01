@@ -5,6 +5,10 @@
     "professional": { "label": "Health professional", "public_registration": true, "requires_approval": true },
     "admin": { "label": "Administrator", "public_registration": false, "requires_approval": false }
   },
+  "admin_accounts": [
+    { "name": "John Doe", "email": "a-johndoe@healthsync.test", "role": "admin", "password_env": "JOHN_ADMIN_PASSWORD" },
+    { "name": "Jane Doe", "email": "a-janedoe@healthsync.test", "role": "admin", "password_env": "JANE_ADMIN_PASSWORD" }
+  ],
   "test_accounts": [
     { "name": "Patient One", "email": "patient1@healthsync.test", "role": "patient" },
     { "name": "Patient Two", "email": "patient2@healthsync.test", "role": "patient" },

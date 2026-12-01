@@ -16,7 +16,8 @@
     {"name": "Platform", "email": "platform@marketplace.test", "role": "system"}
   ],
   "admin_accounts": [
-    {"name": "Second Administrator", "email": "admin2@marketplace.test", "role": "admin"}
+    {"name": "John Doe", "email": "a-johndoe@marketplace.test", "role": "admin", "password_env": "JOHN_ADMIN_PASSWORD"},
+    {"name": "Jane Doe", "email": "a-janedoe@marketplace.test", "role": "admin", "password_env": "JANE_ADMIN_PASSWORD"}
   ],
   "test_accounts": [
     {"name": "Developer One", "email": "dev1@marketplace.test", "role": "developer", "organization": "Dev Studio One", "country": "CO"},

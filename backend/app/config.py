@@ -41,7 +41,7 @@ def load_config() -> dict:
 
 	# The frontend reads the session cookie to detect an open session
 	return {
-		"SECRET_KEY": os.environ.get("SECRET_KEY", "template-secret"),
+		"SECRET_KEY": os.environ["SECRET_KEY"],
 		"SESSION_COOKIE_NAME": "session",
 		"SESSION_COOKIE_HTTPONLY": False,
 		"PERMANENT_SESSION_LIFETIME": timedelta(seconds=ABSOLUTE_TIMEOUT_SECONDS),

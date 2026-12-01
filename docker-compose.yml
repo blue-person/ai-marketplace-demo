@@ -8,7 +8,7 @@ services:
   db:
     image: mysql:8.4
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the .env file}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       # Used by database/init/99-app-user.sh to create the user of the application.
       DB_USER: ${DB_USER:?Set DB_USER in the .env file}
@@ -51,10 +51,10 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
-      ADMIN_EMAIL: ${ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
-      SEED_PASSWORD: ${SEED_PASSWORD}
-      WORKER_API_KEY: ${WORKER_API_KEY}
+      JOHN_ADMIN_PASSWORD: ${JOHN_ADMIN_PASSWORD:?Set JOHN_ADMIN_PASSWORD in the .env file}
+      JANE_ADMIN_PASSWORD: ${JANE_ADMIN_PASSWORD:?Set JANE_ADMIN_PASSWORD in the .env file}
+      SEED_PASSWORD: ${SEED_PASSWORD:?Set SEED_PASSWORD in the .env file}
+      WORKER_API_KEY: ${WORKER_API_KEY:?Set WORKER_API_KEY in the .env file}
       DISPATCHER_API_KEY: ${DISPATCHER_API_KEY:?Set DISPATCHER_API_KEY in the .env file}
     depends_on:
       db:
@@ -68,7 +68,7 @@ services:
     # Only the variables it needs, so it never receives the password of the MySQL root user.
     environment:
       CASE: ${CASE}
-      SECRET_KEY: ${SECRET_KEY}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in the .env file}
       DB_HOST: db
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}

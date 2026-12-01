@@ -240,7 +240,7 @@ def main() -> int:
 	case = load_case()
 
 	# Password shared by the test accounts and set with SEED_PASSWORD
-	seed_password = os.environ.get("SEED_PASSWORD", "test1234")
+	seed_password = os.environ["SEED_PASSWORD"]
 
 	# Open the database connection and a cursor
 	conn = connect()
@@ -248,19 +248,13 @@ def main() -> int:
 	try:
 		created = 0
 
-		# Create the administrator account from ADMIN_EMAIL and ADMIN_PASSWORD
-		admin = {
-			"name": "Administrator",
-			"email": os.environ.get("ADMIN_EMAIL", "admin@marketplace.test"),
-			"role": "admin",
-		}
-		admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
-		created += create_account(cursor, admin, admin_password, "active")
-		admin_id = find_account_id(cursor, admin["email"])
+		# Create the administrators of the case with the password that each one names
+		admins = case["admin_accounts"]
+		for account in admins:
+			created += create_account(cursor, account, os.environ[account["password_env"]], "active")
 
-		# The other administrators of the case share that password and not the one of the test accounts
-		for account in case.get("admin_accounts", []):
-			created += create_account(cursor, account, admin_password, "active")
+		# The first administrator reviews the agents of the case
+		admin_id = find_account_id(cursor, admins[0]["email"])
 
 		# Create the accounts of the system with a password nobody knows because they never sign in
 		for account in case.get("system_accounts", []):
@@ -275,8 +269,14 @@ def main() -> int:
 			created += create_account(cursor, account, seed_password, "pending")
 
 		# Create the robots with a password nobody knows because they sign in with a key
-		for account in case.get("service_accounts", []):
-			key = read_service_key(account["api_key_env"])
+		service_accounts = case.get("service_accounts", [])
+		variables = [account["api_key_env"] for account in service_accounts]
+		keys = [read_service_key(variable) for variable in variables]
+
+		# A key shared by two robots would leave one of them without access
+		if len(set(keys)) < len(keys):
+			raise SystemExit(f"[seed] {' and '.join(variables)} must be different.")
+		for account, key in zip(service_accounts, keys):
 			created += create_account(cursor, account, secrets.token_urlsafe(32), "active")
 			save_service_key(cursor, find_account_id(cursor, account["email"]), key)
 
