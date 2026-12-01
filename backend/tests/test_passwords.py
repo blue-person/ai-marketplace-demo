@@ -5,6 +5,7 @@ from argon2 import PasswordHasher
 # Import modules
 from app import passwords
 from app.passwords import (
+	ADMIN_MIN_PASSWORD_SCORE,
 	MAX_PASSWORD_LENGTH,
 	find_weakness,
 	hash_password,
@@ -148,3 +149,28 @@ def test_the_reason_joins_the_warning_and_the_suggestions_as_sentences(monkeypat
 def test_the_reason_without_a_warning_keeps_the_suggestions(monkeypatch):
 	_estimator(monkeypatch, 0, "", ["Add another word."])
 	assert find_weakness("Violin7Harbor!Quartz42") == "The password is too easy to guess. Add another word."
+
+
+# A higher minimum score refuses what the default accepts
+@pytest.mark.parametrize("score, refused", [(2, True), (3, True), (4, False)])
+def test_the_minimum_score_can_be_raised_to_four(monkeypatch, score, refused):
+	_estimator(monkeypatch, score)
+	assert (find_weakness("Violin7Harbor!Quartz42", min_score=ADMIN_MIN_PASSWORD_SCORE) is not None) is refused
+
+
+# The score of an administrator is four
+def test_the_score_of_an_administrator_is_four():
+	assert ADMIN_MIN_PASSWORD_SCORE == 4
+
+
+# An empty password gets a reason because the estimator fails with it
+def test_an_empty_password_gets_a_reason(monkeypatch):
+	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
+	assert find_weakness("") == "The password is empty."
+
+
+# A password above the maximum gets a reason and never reaches the estimator, which fails above 72 characters
+@pytest.mark.parametrize("length", [MAX_PASSWORD_LENGTH + 1, 73, 200])
+def test_a_password_above_the_maximum_gets_a_reason(monkeypatch, length):
+	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
+	assert find_weakness("a" * length) == f"The password has more than {MAX_PASSWORD_LENGTH} characters."

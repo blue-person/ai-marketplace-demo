@@ -10,6 +10,7 @@ from zxcvbn import zxcvbn
 MIN_PASSWORD_LENGTH = 15
 MAX_PASSWORD_LENGTH = 64
 MIN_PASSWORD_SCORE = 3
+ADMIN_MIN_PASSWORD_SCORE = 4
 PASSWORD_RULES = (
 	f"The password must have between {MIN_PASSWORD_LENGTH} and {MAX_PASSWORD_LENGTH} characters, "
 	"with an uppercase letter, a lowercase letter, a number and a symbol, and it must not be easy to guess."
@@ -48,10 +49,16 @@ def _as_sentence(text: str) -> str:
 
 
 # Return why the password is too easy to guess or None, and the words of the account count as guesses too
-def find_weakness(password: str, *account_texts: str) -> str | None:
+def find_weakness(password: str, *account_texts: str, min_score: int = MIN_PASSWORD_SCORE) -> str | None:
 	words = [word for text in account_texts for word in WORD_SEPARATORS.split(text) if word]
+
+	# The estimator fails with an empty password and above its own limit, so those get a reason and not an error
+	if not password:
+		return "The password is empty."
+	if len(password) > MAX_PASSWORD_LENGTH:
+		return f"The password has more than {MAX_PASSWORD_LENGTH} characters."
 	result = zxcvbn(password, user_inputs=words)
-	if result["score"] >= MIN_PASSWORD_SCORE:
+	if result["score"] >= min_score:
 		return None
 
 	# The warning and the suggestions of the estimator tell the person what to change

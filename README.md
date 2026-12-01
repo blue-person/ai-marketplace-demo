@@ -30,7 +30,7 @@ The Python parts are managed with [uv](https://docs.astral.sh/uv/). The `backend
 
 ## Quick start
 
-To start, copy the example settings and replace every `change-me` value with a secret of your own. The values of `WORKER_API_KEY` and `DISPATCHER_API_KEY` are the API keys of the approval robot and of the dispatch robot, they must be different, and each one needs at least 32 characters, for example `mk_` followed by the output of `openssl rand -hex 24`. The values `DB_USER` and `DB_PASSWORD` define the MySQL user that the application uses, which is created the first time the database starts. Then build and start the services.
+To start, copy the example settings and replace every `change-me` value with a secret of your own. The passwords of the two administrators have to be hard to guess, and a random value from `openssl rand -hex 16` is enough. The values of `WORKER_API_KEY` and `DISPATCHER_API_KEY` are the API keys of the approval robot and of the dispatch robot, they must be different, and each one needs at least 32 characters, for example `mk_` followed by the output of `openssl rand -hex 24`. The values `DB_USER` and `DB_PASSWORD` define the MySQL user that the application uses, which is created the first time the database starts. Then build and start the services.
 
 ```bash
 cp .env.example .env
@@ -139,7 +139,7 @@ REQUESTS_CA_BUNDLE=ca.pem uv run --project backend scripts/concurrency_check.py
 
 ## Password rules
 
-A new password has between 15 and 64 characters, with an uppercase letter, a lowercase letter, a number and a symbol. The backend also asks the estimator zxcvbn how hard the password is to guess, on a scale from 0 to 4, and it refuses a score below 3 with the reason that the estimator gives. The words of the name and of the email count as guesses, so a password made of them gets a lower score. The estimator runs only at sign up, and the accounts that the seed creates are not checked. The rules are the constants `MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_LENGTH` and `MIN_PASSWORD_SCORE` in `backend/app/passwords.py`.
+A new password has between 15 and 64 characters, with an uppercase letter, a lowercase letter, a number and a symbol. The backend also asks the estimator zxcvbn how hard the password is to guess, on a scale from 0 to 4, and it refuses a score below 3 with the reason that the estimator gives. The words of the name and of the email count as guesses, so a password made of them gets a lower score. The estimator runs at sign up, and the accounts that the seed creates for the tests and the robots are not checked. The administrators only exist through the seed, which asks for a score of 4 for the password of each one in the `.env` file and stops with a message that names the variable when a password does not reach it, so a value such as `change-me` does not start the application. The rules are the constants `MIN_PASSWORD_LENGTH`, `MAX_PASSWORD_LENGTH`, `MIN_PASSWORD_SCORE` and `ADMIN_MIN_PASSWORD_SCORE` in `backend/app/passwords.py`.
 
 ## Sign in limits and sessions
 

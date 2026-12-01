@@ -10,7 +10,7 @@ from .api_keys import describe_api_key, new_api_key
 from .config import db_params, load_case
 from .executions import request_hash
 from .money import split_revenue
-from .passwords import hash_password
+from .passwords import ADMIN_MIN_PASSWORD_SCORE, find_weakness, hash_password
 from .schedules import validate_schedule
 
 # Constants
@@ -62,6 +62,17 @@ def read_service_key(variable: str) -> str:
 	if len(key) < MIN_SERVICE_KEY_LENGTH:
 		raise SystemExit(f"[seed] {variable} must have at least {MIN_SERVICE_KEY_LENGTH} characters.")
 	return key
+
+
+# Stop when the password of an administrator is easy to guess and never print the password
+def check_admin_passwords(admins: list[dict]) -> None:
+	for account in admins:
+		variable = account["password_env"]
+		weakness = find_weakness(
+			os.environ.get(variable, ""), account["name"], account["email"], min_score=ADMIN_MIN_PASSWORD_SCORE
+		)
+		if weakness:
+			raise SystemExit(f"[seed] {variable} is too weak for an administrator. {weakness}")
 
 
 # Store the hash of the key of a robot and replace the previous one so a changed key applies at once
@@ -241,6 +252,9 @@ def main() -> int:
 
 	# Password shared by the test accounts and set with SEED_PASSWORD
 	seed_password = os.environ["SEED_PASSWORD"]
+
+	# A weak administrator password stops the seed before it opens the database
+	check_admin_passwords(case["admin_accounts"])
 
 	# Open the database connection and a cursor
 	conn = connect()

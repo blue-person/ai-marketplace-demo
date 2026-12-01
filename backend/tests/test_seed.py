@@ -3,10 +3,11 @@ from decimal import Decimal
 import pytest
 
 # Import modules
+from app import passwords, seed
 from app.agents import REJECTION_REASONS, validate_submission
 from app.config import load_case
 from app.schedules import validate_schedule
-from app.seed import read_service_key
+from app.seed import check_admin_passwords, read_service_key
 
 
 # The delivery asks for two accounts of each role that signs in
@@ -94,3 +95,83 @@ def test_the_schedules_of_the_case_use_accounts_and_approved_agents_of_the_case(
 	for item in case["schedules"]:
 		assert owners[item["account"]] in ("developer", "company")
 		assert (item["developer"], item["agent"]) in approved
+
+
+# Administrators of the tests, with the variable that holds the password of each one
+ADMINS = [
+	{"name": "John Doe", "email": "john@marketplace.test", "password_env": "TEST_JOHN_PASSWORD"},
+	{"name": "Jane Doe", "email": "jane@marketplace.test", "password_env": "TEST_JANE_PASSWORD"},
+]
+
+
+# Give each administrator of the tests a password through the environment
+def _set_passwords(monkeypatch, john, jane):
+	monkeypatch.setenv("TEST_JOHN_PASSWORD", john)
+	monkeypatch.setenv("TEST_JANE_PASSWORD", jane)
+
+
+# Passwords that are hard to guess let the seed go on
+def test_the_seed_accepts_strong_administrator_passwords(monkeypatch):
+	_set_passwords(monkeypatch, "Violin7Harbor!Quartz42", "Tangerine-Violin-Harbor-Quartz1")
+	check_admin_passwords(ADMINS)
+
+
+# A weak password stops the seed with the name of the variable and without the password
+@pytest.mark.parametrize("weak", ["change-me", "Qwerty123456789!", "x" * 80, ""])
+def test_the_seed_stops_for_a_weak_administrator_password(monkeypatch, weak):
+	_set_passwords(monkeypatch, "Violin7Harbor!Quartz42", weak)
+	with pytest.raises(SystemExit) as stop:
+		check_admin_passwords(ADMINS)
+	message = str(stop.value)
+	assert "TEST_JANE_PASSWORD" in message
+	assert "TEST_JOHN_PASSWORD" not in message
+	assert weak not in message or weak == ""
+
+
+# A missing variable counts as an empty password and stops the seed
+def test_the_seed_stops_when_the_password_variable_is_missing(monkeypatch):
+	monkeypatch.setenv("TEST_JOHN_PASSWORD", "Violin7Harbor!Quartz42")
+	monkeypatch.delenv("TEST_JANE_PASSWORD", raising=False)
+	with pytest.raises(SystemExit):
+		check_admin_passwords(ADMINS)
+
+
+# An administrator needs a score of four, which is higher than the score of a public account
+def test_the_seed_asks_administrators_for_a_score_of_four(monkeypatch):
+	result = {"score": 3, "feedback": {"warning": "", "suggestions": []}}
+	monkeypatch.setattr(passwords, "zxcvbn", lambda password, user_inputs=None: result)
+	_set_passwords(monkeypatch, "Violin7Harbor!Quartz42", "Tangerine-Violin-Harbor-Quartz1")
+	with pytest.raises(SystemExit):
+		check_admin_passwords(ADMINS)
+	result["score"] = 4
+	check_admin_passwords(ADMINS)
+
+
+# The name and the email of the administrator count as guesses
+def test_the_seed_counts_the_words_of_the_administrator(monkeypatch):
+	_set_passwords(monkeypatch, "Quokka2026!Quokka2026!", "Violin7Harbor!Quartz42")
+	check_admin_passwords([{**ADMINS[1], "password_env": "TEST_JOHN_PASSWORD"}])
+	with pytest.raises(SystemExit):
+		check_admin_passwords(
+			[{"name": "Quokka Smith", "email": "q@marketplace.test", "password_env": "TEST_JOHN_PASSWORD"}]
+		)
+
+
+# The email of the administrator counts as guesses too
+def test_the_seed_counts_the_email_of_the_administrator(monkeypatch):
+	monkeypatch.setenv("TEST_JOHN_PASSWORD", "Quokka2026!Quokka2026!")
+	admin = {"name": "Other Person", "email": "quokka@marketplace.test", "password_env": "TEST_JOHN_PASSWORD"}
+	with pytest.raises(SystemExit):
+		check_admin_passwords([admin])
+
+
+# The seed stops for a weak administrator password before it opens the database
+def test_the_seed_checks_the_administrators_before_it_connects(monkeypatch):
+	monkeypatch.setenv("CASE", "marketplace")
+	monkeypatch.setenv("SEED_PASSWORD", "Violin7Harbor!Quartz42")
+	monkeypatch.setenv("JOHN_ADMIN_PASSWORD", "change-me")
+	monkeypatch.setenv("JANE_ADMIN_PASSWORD", "Violin7Harbor!Quartz42")
+	monkeypatch.setattr(seed, "connect", lambda: pytest.fail("the seed must stop before it connects"))
+	with pytest.raises(SystemExit) as stop:
+		seed.main()
+	assert "JOHN_ADMIN_PASSWORD" in str(stop.value)
