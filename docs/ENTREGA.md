@@ -9,7 +9,7 @@
 - **Integrantes:** Alejandro Buelvas García y John Alexander Pinto Ramos
 - **Caso:** marketplace
 - **Versión entregada:** <!-- commit o etiqueta, si usan git -->
-- **Fecha:** 2026-03-12
+- **Fecha:** 2026-12-03
 
 ## Cómo levantar la aplicación
 
