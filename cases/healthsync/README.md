@@ -18,7 +18,8 @@ Created by the `seed` service with the `SEED_PASSWORD` from `.env`:
 
 | Role | Emails |
 |---|---|
-| admin | value of `ADMIN_EMAIL` (password `ADMIN_PASSWORD`) |
+| admin | `a-johndoe@healthsync.test` (password `JOHN_ADMIN_PASSWORD`) |
+| admin | `a-janedoe@healthsync.test` (password `JANE_ADMIN_PASSWORD`) |
 | patient | patient1@healthsync.test, patient2@healthsync.test |
 | professional | professional1@healthsync.test, professional2@healthsync.test |
 

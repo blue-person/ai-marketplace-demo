@@ -25,12 +25,12 @@ Para volver a empezar con la base de datos limpia, se ejecuta `docker compose do
 
 ## Cuentas de prueba
 
-Todas usan la contraseña `SEED_PASSWORD` del `.env`, salvo los dos administradores, que usan `ADMIN_PASSWORD`. Incluya al menos dos cuentas por rol.
+Todas usan la contraseña `SEED_PASSWORD` del `.env`, salvo los dos administradores. El primero usa `JOHN_ADMIN_PASSWORD` y el segundo `JANE_ADMIN_PASSWORD`. Incluya al menos dos cuentas por rol.
 
 | Rol | Correo | Datos semilla asociados |
 |---|---|---|
-| admin | (valor de `ADMIN_EMAIL`) | Sin saldo. Ve las solicitudes, las cuentas y el registro de auditoría en el panel. |
-| admin | admin2@marketplace.test | Segundo administrador, con los mismos permisos. |
+| admin | a-johndoe@marketplace.test | Sin saldo. Ve las solicitudes, las cuentas y el registro de auditoría en el panel. |
+| admin | a-janedoe@marketplace.test | Segundo administrador, con los mismos permisos. |
 | developer | dev1@marketplace.test | 100.00 USD de saldo inicial y una API key. Es quien refirió a la cuenta pendiente completa. |
 | developer | dev2@marketplace.test | 100.00 USD de saldo inicial y una API key. |
 | company | company1@marketplace.test | 100.00 USD de saldo inicial y una API key. |

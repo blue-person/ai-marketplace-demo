@@ -18,7 +18,8 @@ Created by the `seed` service with the `SEED_PASSWORD` from `.env`:
 
 | Role | Emails |
 |---|---|
-| admin | value of `ADMIN_EMAIL` (password `ADMIN_PASSWORD`) |
+| admin | `a-johndoe@marketplace.test` (password `JOHN_ADMIN_PASSWORD`) |
+| admin | `a-janedoe@marketplace.test` (password `JANE_ADMIN_PASSWORD`) |
 | developer | dev1@marketplace.test, dev2@marketplace.test |
 | company | company1@marketplace.test, company2@marketplace.test |
 | bot | approval.robot@marketplace.test, which cannot sign in and uses the key of `WORKER_API_KEY` |
