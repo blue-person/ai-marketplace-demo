@@ -9,16 +9,11 @@ const message = ref("");
 const result = ref(null);
 const new_api_key = ref("");
 const error = ref("");
-let external_api_url = "";
-let case_key = "";
 
 onMounted(async () => {
 	try {
 		account.value = (await api(`/accounts/${session.user.id}`)).account;
 		name.value = account.value.name;
-		const config = await api("/config");
-		external_api_url = config.external_api;
-		case_key = config.case;
 	} catch (e) {
 		error.value = e.message;
 	}
@@ -56,11 +51,7 @@ async function test_external_api() {
 	error.value = "";
 	result.value = null;
 	try {
-		const path =
-			case_key === "marketplace"
-				? `/example/external-api?url=${encodeURIComponent(external_api_url + "/models")}`
-				: "/example/external-api";
-		result.value = await api(path);
+		result.value = await api("/example/external-api");
 	} catch (e) {
 		error.value = e.message;
 	}

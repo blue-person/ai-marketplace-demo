@@ -1,6 +1,6 @@
 # Import libraries
 import logging
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify
 from werkzeug.exceptions import HTTPException
 
 # Import modules
@@ -37,12 +37,6 @@ def create_app() -> Flask:
 
 	# Close the database connection when the request context ends
 	app.teardown_appcontext(db.close)
-
-	# Let the Vite dev server and other clients call the API
-	# CORS is not required because the frontend and API use the same origin
-	@app.after_request
-	def cors(response):
-		return response
 
 	# Return HTTP errors as JSON instead of HTML pages
 	@app.errorhandler(HTTPException)

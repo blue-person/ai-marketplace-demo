@@ -40,7 +40,6 @@ def public_config():
 		registration_roles=registration_roles,
 		countries=country_choices(),
 		password_rules=PASSWORD_RULES,
-		external_api=current_app.config["EXTERNAL_API_BASE_URL"],
 	)
 
 
