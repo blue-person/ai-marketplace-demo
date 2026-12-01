@@ -117,17 +117,13 @@ def create_api_key(account_id):
 	return jsonify(api_key=api_key.key, api_key_prefix=api_key.prefix), 201
 
 
-# Call the external API or the url in the query string
+# Call the configured external API
 @bp.get("/example/external-api")
 @login_required
 def external_api_example():
 	case_key = current_app.config["CASE"]["key"]
-	address = request.args.get("url")
-	try:
-		if address:
-			response = external_api.get(address)
-			return jsonify(status=response.status_code, content=response.text)
 
+	try:
 		# Serve heart rate samples when the case is healthsync
 		if case_key == "healthsync":
 			response = external_api.get(

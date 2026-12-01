@@ -31,11 +31,13 @@ onMounted(search);
 			<input v-model="term" class="form-control" placeholder="Search by name" />
 			<button class="btn btn-dark">Search</button>
 		</form>
-		<p v-if="searched" class="text-secondary" v-html="`Results for: <strong>${searched}</strong>`"></p>
+		<p v-if="searched" class="text-secondary">
+		Results for: <strong>{{ searched }}</strong>
+		</p>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 		<ul class="list-group">
 			<li v-for="account in results" :key="account.id" class="list-group-item d-flex justify-content-between">
-				<span v-html="account.name"></span>
+				<span>{{ account.name }}</span>
 				<span class="badge text-bg-secondary">{{ account.role }}</span>
 			</li>
 		</ul>
