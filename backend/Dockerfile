@@ -13,11 +13,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app/backend
 
+# The backend and the seed run as this user, which owns the key in certs/make-certs.sh and needs a home for gunicorn
+RUN useradd --create-home --uid 10001 app
+
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --frozen
 
-COPY . /app
+# Only root can change the copied files, whatever the modes are on the host
+COPY --chmod=755 . /app
 
+USER app
 EXPOSE 8000
 
 CMD ["gunicorn", "-c", "gunicorn.conf.py", "app:create_app()"]

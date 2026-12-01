@@ -21,6 +21,15 @@ services:
     tmpfs:
       - /work
     network_mode: none
+
+    # Runs as root only to give each key to its user, with the capabilities to change an owner and to read any file
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_READ_SEARCH
+    security_opt:
+      - no-new-privileges:true
     restart: "no"
 
   db:
@@ -63,6 +72,9 @@ services:
   mailpit:
     # Test mail server that keeps every email the application sends.
     image: axllent/mailpit:v1.31.1
+
+    # The image runs as root unless told otherwise, and this id owns the key of the mail server in certs/make-certs.sh
+    user: "10004:10004"
     environment:
       MP_UI_TLS_CERT: /certs/server/cert.pem
       MP_UI_TLS_KEY: /certs/server/key.pem
@@ -200,7 +212,7 @@ services:
     # Serves the Vue interface over HTTPS and forwards /api to the backend.
     build: ./frontend
     ports:
-      - "8443:443"
+      - "8443:8443"
     volumes:
       # Made by the certs service, with the public certificate of the authority and the pair of this server only.
       - tls-ca:/certs/ca:ro

@@ -16,7 +16,9 @@ RUN useradd --create-home --uid 10002 mock
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen
 
-COPY app.py gunicorn.conf.py ./
+# Only root can change the copied files, whatever the modes are on the host
+COPY --chmod=755 app.py gunicorn.conf.py ./
+
 USER mock
 EXPOSE 9000
 CMD ["gunicorn", "-c", "gunicorn.conf.py", "app:app"]

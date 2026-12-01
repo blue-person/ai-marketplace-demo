@@ -10,8 +10,8 @@ NEW_CA=/work/ca.pem
 DAYS=365
 RENEW_MARGIN_SECONDS=2592000
 
-# Name of each server and the user id that reads its key
-SERVERS="web:0 backend:0 db:999 mailpit:0 mock-api:10002 dev:0"
+# Name of each server and the id of the user that its service runs as, which is the only one that reads the key
+SERVERS="web:101 backend:10001 db:999 mailpit:10004 mock-api:10002 dev:0"
 
 # Servers that are also opened from the host answer to the local names too
 names_of() {
@@ -21,11 +21,12 @@ names_of() {
     esac
 }
 
-# A server pair is valid when it chains to the authority, covers its name, matches its key and is not close to expiry
+# A server pair is valid when its key has the right owner and its certificate chains, covers the name and is not close to expiry
 server_is_valid() {
     cert="$SERVERS_DIR/$1/cert.pem"
     key="$SERVERS_DIR/$1/key.pem"
     [ -s "$cert" ] && [ -s "$key" ] || return 1
+    [ "$(stat -c '%u %a' "$key")" = "$2 400" ] || return 1
     openssl verify -CAfile "$CA" -purpose sslserver -verify_hostname "$1" "$cert" >/dev/null 2>&1 || return 1
     openssl x509 -in "$cert" -noout -checkend "$RENEW_MARGIN_SECONDS" >/dev/null || return 1
     [ "$(openssl x509 -in "$cert" -noout -pubkey)" = "$(openssl pkey -in "$key" -pubout 2>/dev/null)" ]
@@ -36,9 +37,21 @@ set_is_valid() {
     [ -s "$CA" ] || return 1
     openssl x509 -in "$CA" -noout -checkend "$RENEW_MARGIN_SECONDS" >/dev/null 2>&1 || return 1
     for server in $SERVERS; do
-        server_is_valid "${server%:*}" || return 1
+        server_is_valid "${server%:*}" "${server#*:}" || return 1
     done
 }
+
+# A volume made when a service ran as another user keeps its pair and only the owner of the key changes
+fix_key_owners() {
+    for server in $SERVERS; do
+        key="$SERVERS_DIR/${server%:*}/key.pem"
+        if [ -f "$key" ]; then
+            chown "${server#*:}" "$key"
+        fi
+    done
+}
+
+fix_key_owners
 
 if set_is_valid; then
     echo "Keeping the current certificates"
@@ -68,9 +81,11 @@ for server in $SERVERS; do
         -addext "keyUsage=critical,digitalSignature" \
         -addext "extendedKeyUsage=serverAuth" \
         -keyout "$key" -out "$cert"
-    chown "$owner" "$key"
     chmod 400 "$key"
     chmod 444 "$cert"
+
+    # The owner changes last, so no capability is needed to set the mode of a file of another user
+    chown "$owner" "$key"
 done
 
 rm -f "$CA_KEY"
