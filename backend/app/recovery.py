@@ -9,6 +9,7 @@ from .rbac import SIGN_IN, Actor, can
 # Constants
 PURPOSE = "reset_password"
 LOCK_PURPOSE = "lock_notice"
+RECOVERABLE_STATUSES = ("pending", "active")
 SECONDS_PER_MINUTE = 60
 ACCOUNT_COLUMNS = "id, name, email, role, status"
 
@@ -18,9 +19,9 @@ def link(token: str) -> str:
 	return f"{current_app.config['PUBLIC_URL']}/reset-password#{token}"
 
 
-# True when the account is active and its role signs in, which is who may recover a password
+# True when the role signs in and the account waits for approval or is active, so a suspended or rejected one gets nothing
 def _may_recover(account: dict) -> bool:
-	return can(Actor(account["id"], account["role"], account["status"]), SIGN_IN)
+	return account["status"] in RECOVERABLE_STATUSES and can(Actor(account["id"], account["role"], "active"), SIGN_IN)
 
 
 # Create a token only for a verified account that may sign in and return None for any other email or a recent request

@@ -75,7 +75,7 @@ def test_no_link_for_an_unknown_unverified_or_ineligible_account(monkeypatch):
 		None,
 		{**verified, "email_verified_at": None},
 		{**verified, "status": "suspended"},
-		{**verified, "status": "pending"},
+		{**verified, "status": "rejected"},
 		{**verified, "role": "bot"},
 	):
 		calls = _use(monkeypatch, FakeTx(account))
@@ -211,3 +211,11 @@ def test_warn_of_lock_hands_everything_to_the_background(monkeypatch):
 	monkeypatch.setattr(recovery.background, "run_later", lambda function, *args: seen.append((function, args)))
 	recovery.warn_of_lock("ana@marketplace.test", 1800)
 	assert seen == [(recovery._send_lock_notice, ("ana@marketplace.test", 1800))]
+
+
+# An account that waits for approval gets the link too, because its email is verified and it may have forgotten the password
+def test_a_pending_account_with_a_verified_email_gets_a_link(monkeypatch):
+	calls = _use(monkeypatch, FakeTx({**ACCOUNT, "status": "pending", "email_verified_at": "2026-12-01"}))
+	with _app().app_context():
+		recovery.request_reset("ana@marketplace.test")
+	assert calls[0] == ("audit", "password_reset_requested")
