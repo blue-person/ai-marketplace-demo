@@ -93,4 +93,4 @@ docker compose exec db mysql -u root -p app  # open a MySQL console
 * `docs/DECISIONS.md` explains the choices that a reader could question.
 * `docs/CONTRIBUTING.md` lists the rules for changing the code.
 * `docs/TESTS.md` explains how tests are chosen.
-* `ENTREGA.md` and `GUIA_AUDITOR.md`, in the root folder, are the delivery sheet and the auditor guide of the course, in Spanish.
+* `ENTREGA.md` and `GUIA_AUDITOR.md` are the delivery sheet and the auditor guide of the course, in Spanish.
