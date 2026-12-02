@@ -14,13 +14,13 @@ SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 AJAX_HEADER = "X-Requested-With"
 
 
-# Read the signed in account from the database so a change of role or status applies at once
+# Read the account from the database so changes apply at once
 def _read_signed_in_user() -> dict | None:
 	token = session.get("sid")
 	if token is None:
 		return None
 
-	# A session that is idle, too old or closed has no account
+	# Sessions that are idle or expired have no account
 	account_id = sessions.touch(token)
 	if account_id is None:
 		return None
@@ -32,7 +32,7 @@ def _read_signed_in_user() -> dict | None:
 	return user
 
 
-# Return the signed in user or None and read it only once for each request
+# Return the signed in user and read it once per request
 def current_user() -> dict | None:
 	if "user" not in g:
 		g.user = _read_signed_in_user()
@@ -45,7 +45,7 @@ def current_actor() -> Actor:
 	return Actor(user["id"], user["role"], user["status"])
 
 
-# Return the JSON object of the request body or an empty dictionary when the body is anything else
+# Return the JSON body as a dictionary or an empty one
 def read_json_object() -> dict:
 	body = request.get_json(silent=True)
 	return body if isinstance(body, dict) else {}
@@ -64,7 +64,7 @@ def login_required(view):
 	return wrapper
 
 
-# Return the key sent as a bearer token in the Authorization header or None
+# Return the bearer key from the Authorization header or None
 def read_bearer_key(header: str) -> str | None:
 	scheme, _, key = header.partition(" ")
 	if scheme.lower() != "bearer" or not key.strip():
@@ -84,13 +84,13 @@ def _read_api_key_user() -> dict | None:
 		one=True,
 	)
 
-	# A suspended account loses its key at once because the status is read on each request
+	# Read the status on each request so suspension applies at once
 	if user is None or user["status"] != "active":
 		return None
 	return user
 
 
-# Return the account of the API key of the request as the actor of a permission check or None
+# Return the actor of the request API key or None
 def api_key_actor() -> Actor | None:
 	if "api_user" not in g:
 		g.api_user = _read_api_key_user()
@@ -117,30 +117,30 @@ def _has_key_header() -> bool:
 	return "Authorization" in request.headers
 
 
-# Refuse a request without the header that only a script of this site can add
+# Refuse requests without the header a plain form cannot send
 def _require_script_header() -> None:
 	if not request.headers.get(AJAX_HEADER):
 		abort(403, description=f"The {AJAX_HEADER} header is required.")
 
 
-# Refuse a request that changes data without a header and a JSON body that a form of another site cannot send
+# Refuse changes that lack the header or a JSON body
 def _require_ajax_request() -> None:
 	_require_script_header()
 	if request.mimetype != "application/json":
 		abort(415, description="The request must be JSON.")
 
 
-# Check against CSRF each change without a bearer key, which browsers never add alone
+# Check CSRF on changes that do not use a bearer key
 def reject_forged_request() -> None:
 	if request.method in SAFE_METHODS or read_bearer_key(request.headers.get("Authorization", "")) is not None:
 		return
 	_require_ajax_request()
 
 
-# Ask a session for the header on a read that writes, because a page of another origin can send a plain GET
+# Ask sessions for the header on reads that write
 def script_header_required(view):
 
-	# A request with a bearer key does not use the cookie, so it needs no header
+	# Bearer key requests use no cookie so skip the header
 	@wraps(view)
 	def wrapper(*args, **kwargs):
 		if read_bearer_key(request.headers.get("Authorization", "")) is None:
@@ -167,28 +167,28 @@ def key_or_session_required(view):
 	return wrapper
 
 
-# Return the actor of the key or the session that key_or_session_required accepted
+# Return the actor of the key or the session
 def key_or_session_actor() -> Actor:
 	return api_key_actor() if _has_key_header() else current_actor()
 
 
-# Return the account with that id as the target of an action or None
+# Return the account with that id or None
 def find_target(account_id: int) -> AccountTarget | None:
 	row = query(f"SELECT {TARGET_COLUMNS} FROM accounts WHERE id = %s", (account_id,), one=True)
 	return AccountTarget(**row) if row else None
 
 
-# Return the account with that email as the target of an action or None
+# Return the account with that email or None
 def find_target_by_email(email: str) -> AccountTarget | None:
 	row = query(f"SELECT {TARGET_COLUMNS} FROM accounts WHERE email = %s", (email,), one=True)
 	return AccountTarget(**row) if row else None
 
 
-# Load the account of the request and refuse the actor that may not perform the action on it
+# Load the target account and refuse the actor if not allowed
 def authorized_target(actor: Actor, action: str, account_id: int) -> AccountTarget:
 	target = find_target(account_id)
 
-	# An actor that cannot browse accounts gets a 403 so it cannot probe which ids exist
+	# Actors who cannot list accounts get 403 for missing ids so ids cannot be probed
 	if target is None:
 		require(actor, LIST_ACCOUNTS)
 		abort(404, description="The account was not found.")
@@ -196,11 +196,11 @@ def authorized_target(actor: Actor, action: str, account_id: int) -> AccountTarg
 	return target
 
 
-# Load the schedule and refuse the actor that may not perform the action on it
+# Load the schedule and refuse the actor if not allowed
 def authorized_schedule(actor: Actor, action: str, schedule_id: int) -> ScheduleTarget:
 	row = query("SELECT id, account_id FROM scheduled_executions WHERE id = %s", (schedule_id,), one=True)
 
-	# An actor that cannot browse schedules gets a 403 so it cannot probe which ids exist
+	# Non viewers get 403 for missing ids so ids cannot be probed
 	if row is None:
 		require(actor, VIEW_SCHEDULES)
 		abort(404, description="The schedule was not found.")

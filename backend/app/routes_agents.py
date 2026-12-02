@@ -20,7 +20,7 @@ def _category_options() -> list[dict]:
 	return [{"key": key, "label": label} for key, label in agents.CATEGORIES.items()]
 
 
-# Read the models of the external API and answer with a 502 when it does not respond
+# Read the models and answer 502 when the API fails
 def _read_models() -> list[str]:
 	try:
 		return external_api.list_models()
@@ -29,7 +29,7 @@ def _read_models() -> list[str]:
 		abort(502, description=MODELS_UNAVAILABLE)
 
 
-# List the approved agents and narrow them to one category when it is given
+# List approved agents and filter them by category
 @bp.get("")
 @login_required
 def list_catalog():
@@ -64,7 +64,7 @@ def publish_agent():
 	actor = current_actor()
 	require(actor, PUBLISH_AGENT)
 
-	# The models are read before the transaction because a call to another service never runs inside one
+	# Read models before the transaction so no external call runs inside it
 	models = _read_models()
 	agent = agents.validate_submission(read_json_object(), models)
 	try:

@@ -49,7 +49,7 @@ def test_a_missing_authority_certificate_is_refused(monkeypatch, ca_path, path):
 		load_config()
 
 
-# The database connection requires TLS 1.3 and verifies the identity of the server
+# The database connection needs TLS 1.3 and checks the server identity
 def test_the_database_connection_verifies_the_server(ca_path):
 	params = db_params()
 	assert params["ssl_ca"] == ca_path
@@ -58,7 +58,7 @@ def test_the_database_connection_verifies_the_server(ca_path):
 	assert params["tls_versions"] == ["TLSv1.3"]
 
 
-# The public address has a default, loses its final slash and needs TLS
+# The public address needs TLS and no final slash
 def test_the_public_address(monkeypatch, ca_path):
 	assert load_config()["PUBLIC_URL"] == "https://localhost:8443"
 	monkeypatch.setenv("PUBLIC_URL", "https://site.test/")
@@ -68,7 +68,7 @@ def test_the_public_address(monkeypatch, ca_path):
 		load_config()
 
 
-# The contact for reports has a default inside the case, can be set and must be an email
+# The security contact has a default and must be an email
 def test_the_security_contact(monkeypatch, ca_path):
 	assert load_config()["SECURITY_CONTACT_EMAIL"] == "support@marketplace.test"
 	monkeypatch.setenv("SECURITY_CONTACT_EMAIL", "Reports@Site.Test")

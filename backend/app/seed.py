@@ -56,7 +56,7 @@ def add_access(cursor, account_id: int, email: str) -> None:
 	print(f"[seed] API key of {email}: {api_key.key}", flush=True)
 
 
-# Read the key of a robot from the environment and refuse a missing or short one
+# Read a robot key from the environment and refuse a short one
 def read_service_key(variable: str) -> str:
 	key = os.environ.get(variable, "")
 	if len(key) < MIN_SERVICE_KEY_LENGTH:
@@ -64,7 +64,7 @@ def read_service_key(variable: str) -> str:
 	return key
 
 
-# Stop when the password of an administrator is easy to guess and never print the password
+# Stop when an administrator password is weak and never print it
 def check_admin_passwords(admins: list[dict]) -> None:
 	for account in admins:
 		variable = account["password_env"]
@@ -75,7 +75,7 @@ def check_admin_passwords(admins: list[dict]) -> None:
 			raise SystemExit(f"[seed] {variable} is too weak for an administrator. {weakness}")
 
 
-# Store the hash of the key of a robot and replace the previous one so a changed key applies at once
+# Store the robot key hash and replace the previous one
 def save_service_key(cursor, account_id: int, key: str) -> None:
 	api_key = describe_api_key(key)
 	cursor.execute(
@@ -114,21 +114,21 @@ def create_account(cursor, account: dict, password: str, status: str) -> bool:
 	)
 	account_id = cursor.lastrowid
 
-	# Only active accounts that are not administrators or robots receive credit and a key
+	# Only active accounts that are not admins or robots get credit
 	if status == "active" and account["role"] not in ("admin", "bot", "dispatcher", "system"):
 		add_seed_credit(cursor, account_id)
 		add_access(cursor, account_id, email)
 	return True
 
 
-# Insert an agent of the case unless its developer already has one with that name
+# Insert an agent unless the developer already has one with that name
 def create_agent(cursor, agent: dict, admin_id: int) -> bool:
 	developer_id = find_account_id(cursor, agent["developer"])
 	cursor.execute("SELECT id FROM agents WHERE developer_id = %s AND name = %s", (developer_id, agent["name"]))
 	if developer_id is None or cursor.fetchone():
 		return False
 
-	# An agent that is not pending also records the administrator that reviewed it
+	# Non pending agents also record the reviewing administrator
 	reviewed = agent["status"] != "pending"
 	cursor.execute(
 		"INSERT INTO agents (developer_id, name, description, price_usd, category, test_endpoint, model, "
@@ -150,7 +150,7 @@ def create_agent(cursor, agent: dict, admin_id: int) -> bool:
 	return True
 
 
-# Move credit of an account and write its entry of the ledger for an execution
+# Move credit and write its ledger entry for an execution
 def add_execution_credit(cursor, account_id: int, amount, entry_type: str, execution_id: int) -> None:
 	cursor.execute("UPDATE accounts SET balance = balance + %s WHERE id = %s", (amount, account_id))
 	cursor.execute(
@@ -159,7 +159,7 @@ def add_execution_credit(cursor, account_id: int, amount, entry_type: str, execu
 	)
 
 
-# Insert a finished execution of the case with its ledger entries unless the account already used its key
+# Insert a finished execution unless its key was already used
 def create_execution(cursor, execution: dict, platform_id: int) -> bool:
 	account_id = find_account_id(cursor, execution["account"])
 	developer_id = find_account_id(cursor, execution["developer"])
@@ -173,7 +173,7 @@ def create_execution(cursor, execution: dict, platform_id: int) -> bool:
 	if account_id is None or agent is None or cursor.fetchone():
 		return False
 
-	# The developer runs the own agent for free and the shares exist only when something was paid
+	# Own agents are free and shares exist only when something was paid
 	cost = 0 if account_id == developer_id else agent[1]
 	completed = execution["status"] == "completed"
 	developer_share, platform_fee = split_revenue(cost) if completed and cost else (None, None)
@@ -207,7 +207,7 @@ def create_execution(cursor, execution: dict, platform_id: int) -> bool:
 	return True
 
 
-# Insert a schedule of the case with the rules of the API unless the account already has it
+# Insert a schedule that follows the API rules unless it exists
 def create_schedule(cursor, item: dict) -> bool:
 	account_id = find_account_id(cursor, item["account"])
 	developer_id = find_account_id(cursor, item["developer"])
@@ -226,7 +226,7 @@ def create_schedule(cursor, item: dict) -> bool:
 	if cursor.fetchone():
 		return False
 
-	# A paused schedule of the case was paused by its owner and the first launch comes after the delay of the case
+	# A paused schedule is paused by its owner and starts after the delay
 	paused = item.get("status") == "paused"
 	cursor.execute(
 		"INSERT INTO scheduled_executions (account_id, agent_id, kind, prompt, interval_seconds, threshold_usd, "
@@ -248,7 +248,7 @@ def create_schedule(cursor, item: dict) -> bool:
 	return True
 
 
-# Create the default accounts of the active case
+# Create all the seed data of the case
 def main() -> int:
 	case = load_case()
 
@@ -264,7 +264,7 @@ def main() -> int:
 	try:
 		created = 0
 
-		# Create the administrators of the case with the password that each one names
+		# Create the administrators with the password each one names
 		admins = case["admin_accounts"]
 		for account in admins:
 			created += create_account(cursor, account, os.environ[account["password_env"]], "active")
@@ -272,7 +272,7 @@ def main() -> int:
 		# The first administrator reviews the agents of the case
 		admin_id = find_account_id(cursor, admins[0]["email"])
 
-		# Create the accounts of the system with a password nobody knows because they never sign in
+		# Create system accounts with a random password nobody uses
 		for account in case.get("system_accounts", []):
 			created += create_account(cursor, account, secrets.token_urlsafe(32), "active")
 
@@ -284,7 +284,7 @@ def main() -> int:
 		for account in case.get("pending_accounts", []):
 			created += create_account(cursor, account, seed_password, "pending")
 
-		# Create the robots with a password nobody knows because they sign in with a key
+		# Create robots with a random password since they use a key
 		service_accounts = case.get("service_accounts", [])
 		variables = [account["api_key_env"] for account in service_accounts]
 		keys = [read_service_key(variable) for variable in variables]
@@ -296,10 +296,10 @@ def main() -> int:
 			created += create_account(cursor, account, secrets.token_urlsafe(32), "active")
 			save_service_key(cursor, find_account_id(cursor, account["email"]), key)
 
-		# Create the agents of the catalog in the three statuses
+		# Create the catalog agents in their three statuses
 		agents_created = sum(create_agent(cursor, agent, admin_id) for agent in case.get("agents", []))
 
-		# Create the finished executions so the history, the earnings and the refunds can be seen
+		# Create finished executions for the history and earnings views
 		cursor.execute("SELECT id FROM accounts WHERE role = 'system'")
 		platform = cursor.fetchone()
 		platform_id = platform[0] if platform else None
@@ -308,7 +308,7 @@ def main() -> int:
 		# Create the schedules so the dispatch robot has something to launch
 		schedules_created = sum(create_schedule(cursor, item) for item in case.get("schedules", []))
 
-		# Save all accounts in a single transaction
+		# Save everything in a single transaction
 		conn.commit()
 		print(
 			f"[seed] Case '{case['key']}': {created} new account(s) and {agents_created} new agent(s) and {executions_created} new execution(s) and {schedules_created} new schedule(s).",

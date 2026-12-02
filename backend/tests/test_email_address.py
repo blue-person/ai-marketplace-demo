@@ -33,7 +33,7 @@ def test_refuses_a_domain_without_a_dot():
 		normalize_email("a@b")
 
 
-# The column holds 254 characters, so a longer address is refused
+# Addresses longer than the 254 character column are refused
 def test_refuses_an_address_longer_than_the_column():
 	with pytest.raises(InvalidEmailError):
 		normalize_email("x" * 250 + "@marketplace.test")

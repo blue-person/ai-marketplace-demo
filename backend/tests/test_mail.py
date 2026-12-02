@@ -27,7 +27,7 @@ class FakeSmtp:
 		self.calls.append(("send_message", message["To"]))
 
 
-# Send one email through the fake server and return the result and the calls
+# Send one email through the fake server and return both
 def _send(monkeypatch, offers_starttls):
 	calls = []
 	monkeypatch.setattr(mail.smtplib, "SMTP", lambda *arguments, **options: FakeSmtp(calls, offers_starttls))
@@ -52,7 +52,7 @@ def test_nothing_is_sent_without_starttls(monkeypatch):
 	assert calls == []
 
 
-# The email goes out through the background thread and the call returns at once
+# The email goes out in the background and returns at once
 def test_send_later_hands_the_email_to_the_background(monkeypatch):
 	seen = []
 	monkeypatch.setattr(mail.background, "run_later", lambda function, *args: seen.append((function, args)) or "future")

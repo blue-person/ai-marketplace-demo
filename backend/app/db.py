@@ -52,7 +52,7 @@ class Transaction:
 	def __init__(self, db):
 		self._db = db
 
-	# Read inside the transaction and add FOR UPDATE to lock the rows
+	# Read inside the transaction and lock rows only with FOR UPDATE
 	def query(self, sql: str, params: tuple = (), one: bool = False):
 		return _read(self._db, sql, params, one)
 
@@ -79,7 +79,7 @@ class Transaction:
 			cursor.close()
 
 
-# Run the block as one transaction with a commit at the end and a rollback on any error
+# Run the block as one transaction and roll back on any error
 @contextmanager
 def transaction():
 	db = connection()
@@ -106,7 +106,7 @@ def _is_deadlock(error: BaseException) -> bool:
 	return isinstance(error, errors.Error) and error.errno == DEADLOCK_ERRNO
 
 
-# Run the whole decorated function again after a deadlock with a random growing wait
+# Run the decorated function again after a deadlock
 retry_on_deadlock = retry(
 	retry=retry_if_exception(_is_deadlock),
 	stop=stop_after_attempt(MAX_ATTEMPTS),

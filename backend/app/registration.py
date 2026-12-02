@@ -33,12 +33,12 @@ REJECTION_REASONS = {
 }
 
 
-# True when the organization has a length that the profile accepts
+# True when the organization length is within the limits
 def is_valid_organization(text: str) -> bool:
 	return MIN_ORGANIZATION_LENGTH <= len(text.strip()) <= MAX_ORGANIZATION_LENGTH
 
 
-# A profile is complete when the organization and the country are filled and valid
+# A profile is complete when organization and country are valid
 def is_profile_complete(account: dict) -> bool:
 	organization = account.get("organization") or ""
 	country = account.get("country") or ""
@@ -51,7 +51,7 @@ def find_referrer_id(code: str) -> int | None:
 	return row["id"] if row else None
 
 
-# List the pending accounts with the referrer, the result of the profile check and whether the email is verified
+# List pending accounts with the referrer and the two checks
 def pending_registrations() -> list[dict]:
 	rows = query(
 		"SELECT a.id, a.name, a.email, a.role, a.organization, a.country, a.created_at, "
@@ -65,7 +65,7 @@ def pending_registrations() -> list[dict]:
 	return rows
 
 
-# List the pending accounts with a verified email and only the profile fields the robot reads
+# List verified pending accounts with the fields the robot reads
 def pending_profiles() -> list[dict]:
 	return query(
 		"SELECT id, organization, country FROM accounts "
@@ -73,11 +73,11 @@ def pending_profiles() -> list[dict]:
 	)
 
 
-# Lock the accounts in the order of their ids so two transactions cannot deadlock
+# Lock accounts by id order so two transactions cannot deadlock
 def _lock_accounts(tx, account_ids: list[int]) -> dict:
 	ids = sorted(set(account_ids))
 
-	# Only the placeholders are joined and the ids travel as parameters
+	# Join only the placeholders and pass the ids as parameters
 	placeholders = ", ".join(["%s"] * len(ids))
 	rows = tx.query(
 		f"SELECT id, name, email, status, email_verified_at FROM accounts WHERE id IN ({placeholders}) ORDER BY id FOR UPDATE",
@@ -86,7 +86,7 @@ def _lock_accounts(tx, account_ids: list[int]) -> dict:
 	return {row["id"]: row for row in rows}
 
 
-# Save the hash of the key and replace the previous one so only one key stays valid
+# Save the key hash and replace the previous key
 def _store_api_key(tx, account_id: int, api_key: NewApiKey) -> None:
 	tx.execute(
 		"INSERT INTO api_keys (account_id, key_hash, key_prefix) VALUES (%s, %s, %s) AS new "
@@ -100,7 +100,7 @@ def _pay_referral_bonus(tx, referrer: dict, referred_id: int, reviewer_id: int |
 	if referrer["status"] != "active":
 		return
 
-	# The referrer row is locked, so this count already includes every committed bonus
+	# The locked referrer makes this count include every committed bonus
 	paid = tx.query(
 		"SELECT COUNT(*) AS total FROM ledger_entries WHERE account_id = %s AND entry_type = 'referral_bonus'",
 		(referrer["id"],),
@@ -124,19 +124,19 @@ def _pay_referral_bonus(tx, referrer: dict, referred_id: int, reviewer_id: int |
 	)
 
 
-# A repeated code breaks the unique key and the approval is rolled back
+# Random referral code that the unique key keeps unique
 def _new_referral_code() -> str:
 	return secrets.token_urlsafe(REFERRAL_CODE_BYTES)
 
 
-# Activate the account, create its key and pay the bonus in one transaction
+# Activate the account and create its key and bonus in one transaction
 @retry_on_deadlock
 def _approve(account_id: int, referrer_id: int | None, reviewer_id: int | None):
 	with transaction() as tx:
 		ids = [account_id] if referrer_id is None else [account_id, referrer_id]
 		locked = _lock_accounts(tx, ids)
 
-		# The conditions on the status and the email make a second approval or an unverified email change nothing
+		# The status and email conditions make a repeated approval change nothing
 		approved = tx.execute(
 			"UPDATE accounts SET status = 'active', referral_code = %s "
 			"WHERE id = %s AND status = 'pending' AND email_verified_at IS NOT NULL",
@@ -152,7 +152,7 @@ def _approve(account_id: int, referrer_id: int | None, reviewer_id: int | None):
 		return locked[account_id], api_key
 
 
-# Approve a pending account with a verified email, send its key after the commit and return what happened
+# Approve a pending account and send its key after the commit
 def approve_account(account_id: int, reviewer_id: int | None) -> str:
 	row = query("SELECT referred_by FROM accounts WHERE id = %s", (account_id,), one=True)
 	if row is None:
@@ -214,7 +214,7 @@ def regenerate_api_key(account_id: int) -> NewApiKey | None:
 		return api_key
 
 
-# Write the attempt in the audit log and return the name of the owner when the cooldown allows a notice
+# Record the attempt and return the owner name when a notice is due
 @retry_on_deadlock
 def _claim_notice(email: str) -> str | None:
 	with transaction() as tx:
@@ -225,7 +225,7 @@ def _claim_notice(email: str) -> str | None:
 		return account["name"] if email_tokens.claim_notice(tx, account["id"], NOTICE_PURPOSE) else None
 
 
-# Build the text for the owner, which is the only place that can say that the account exists
+# Build the owner email that says the account exists
 def _owner_message(name: str) -> str:
 	return (
 		f"Hello {name},\n\n"
@@ -238,14 +238,14 @@ def _owner_message(name: str) -> str:
 	)
 
 
-# Tell the owner of an address that someone tried to sign up with it, at most once an hour
+# Tell the owner that someone tried to sign up with the address
 def notify_existing_owner(email: str) -> None:
 	name = _claim_notice(email)
 	if name is not None:
 		mail.send_later(email, "You already have an account", _owner_message(name))
 
 
-# Reserve the notice for an account that is still pending, once an hour, and return its name and whether its email is verified
+# Reserve one pending notice per hour and return the name and verification
 @retry_on_deadlock
 def _claim_pending_notice(email: str) -> tuple | None:
 	with transaction() as tx:
@@ -260,7 +260,7 @@ def _claim_pending_notice(email: str) -> tuple | None:
 		return account["name"], account["email_verified_at"] is not None
 
 
-# Build the text for a person whose account is not active yet, which depends on the verification of the email
+# Build the email for a pending account by verification state
 def _pending_message(name: str, verified: bool) -> str:
 	if verified:
 		step = "Your email is verified, so all that is left is the approval of your account."
@@ -277,7 +277,7 @@ def _pending_message(name: str, verified: bool) -> str:
 	)
 
 
-# Reserve the notice and send it, in a thread so the answer of the sign in stays the same
+# Reserve and send the notice without slowing the sign in
 def _send_pending_notice(email: str) -> None:
 	claimed = _claim_pending_notice(email)
 	if claimed is not None:
@@ -285,6 +285,6 @@ def _send_pending_notice(email: str) -> None:
 		mail.send(email, "Your account is still pending", _pending_message(name, verified))
 
 
-# Tell a person with the right password that the account is still pending, at most once an hour
+# Tell the owner in a thread that the account is pending
 def notify_pending_account(email: str) -> None:
 	background.run_later(_send_pending_notice, email)

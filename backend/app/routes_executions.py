@@ -28,7 +28,7 @@ def _balance(account_id: int):
 	return query("SELECT balance FROM accounts WHERE id = %s", (account_id,), one=True)["balance"]
 
 
-# Run an agent once and charge its price unless the signed in developer owns it
+# Run an agent once and charge unless the actor owns it
 @bp.post("/agents/<int:agent_id>/executions")
 @key_or_session_required
 def execute_agent(agent_id):
@@ -42,13 +42,13 @@ def execute_agent(agent_id):
 		return jsonify(error=NOT_ENOUGH_BALANCE), 402
 	balance = _balance(actor.id)
 
-	# The model failed and the credit is back, so the client gets the execution to show what happened
+	# Return the failed execution so the client can show it
 	if execution["status"] == "failed":
 		return jsonify(error=NOT_RUN, execution=execution, balance=balance), 502
 	return jsonify(execution=execution, balance=balance), 201 if created else 200
 
 
-# List the latest executions of the account with a short summary of each one and refund the expired ones
+# List recent executions and refund the expired ones
 @bp.get("/executions")
 @key_or_session_required
 @script_header_required
@@ -71,7 +71,7 @@ def get_execution(execution_id):
 	return jsonify(execution=execution)
 
 
-# List what the agents of the signed in developer earned without the text of the users
+# List developer earnings without the user texts
 @bp.get("/agents/mine/executions")
 @login_required
 def list_earnings():

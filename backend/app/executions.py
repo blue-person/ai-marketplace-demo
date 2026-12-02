@@ -27,18 +27,18 @@ EXECUTION_COLUMNS = (
 )
 
 
-# Raised when the platform account does not exist, which means the seed did not run
+# Raised when the platform account is missing from the database
 class PlatformAccountMissingError(RuntimeError):
 	pass
 
 
-# Result of the first part of an execution with the data the call to the model needs
+# Result of the charge with the data the model call needs
 class Charge(NamedTuple):
 	execution_id: int
 	model: str
 
 
-# Return the idempotency key in its canonical form and refuse a missing or malformed one
+# Return the key in canonical form and refuse an invalid one
 def read_idempotency_key(value: str | None) -> str:
 	if not value:
 		abort(400, description="The Idempotency-Key header is required.")
@@ -48,7 +48,7 @@ def read_idempotency_key(value: str | None) -> str:
 		abort(400, description="The Idempotency-Key header must be a UUID.")
 
 
-# Return the prompt of the request and refuse one that is missing, empty or too long
+# Return the prompt and refuse one that is missing or too long
 def read_prompt(data: dict) -> str:
 	value = data.get("prompt")
 	if not isinstance(value, str) or not value.strip():
@@ -59,12 +59,12 @@ def read_prompt(data: dict) -> str:
 	return prompt
 
 
-# Fingerprint of the request so the same key with another agent or prompt is detected
+# Fingerprint of the request to detect a reused key
 def request_hash(agent_id: int, prompt: str) -> str:
 	return hashlib.sha256(json.dumps([agent_id, prompt]).encode("utf-8")).hexdigest()
 
 
-# Return the id of the platform account that receives its share of every execution
+# Return the id of the platform account that gets its share
 def _platform_id() -> int:
 	row = query("SELECT id FROM accounts WHERE role = 'system'", one=True)
 	if row is None:
@@ -72,12 +72,12 @@ def _platform_id() -> int:
 	return row["id"]
 
 
-# Lock the accounts in the order of their ids so two transactions cannot deadlock
+# Lock accounts by id order so two transactions cannot deadlock
 def _lock_accounts(tx, first_id: int, second_id: int) -> None:
 	tx.query("SELECT id FROM accounts WHERE id IN (%s, %s) ORDER BY id FOR UPDATE", (first_id, second_id))
 
 
-# Move credit of one account and write the entry of the ledger in the same transaction
+# Move credit and write its ledger entry in the same transaction
 def _move_credit(tx, account_id: int, amount: Decimal, entry_type: str, execution_id: int) -> None:
 	tx.execute("UPDATE accounts SET balance = balance + %s WHERE id = %s", (amount, account_id))
 	tx.insert(
@@ -86,7 +86,7 @@ def _move_credit(tx, account_id: int, amount: Decimal, entry_type: str, executio
 	)
 
 
-# Save the execution as pending and charge the price in one transaction and repeat it after a deadlock
+# Save a pending execution and charge the price in one transaction
 @retry_on_deadlock
 def _charge(account_id: int, agent_id: int, key: str, fingerprint: str, prompt: str) -> Charge:
 	with transaction() as tx:
@@ -98,7 +98,7 @@ def _charge(account_id: int, agent_id: int, key: str, fingerprint: str, prompt: 
 		if agent is None:
 			abort(404, description="The agent was not found.")
 
-		# The developer runs the own agent for free
+		# The developer runs their own agent for free
 		cost = Decimal(0) if agent["developer_id"] == account_id else agent["price_usd"]
 		execution_id = tx.insert(
 			"INSERT INTO executions (account_id, agent_id, developer_id, idempotency_key, request_hash, prompt, cost_usd) "
@@ -121,7 +121,7 @@ def _charge(account_id: int, agent_id: int, key: str, fingerprint: str, prompt: 
 		return Charge(execution_id, agent["model"])
 
 
-# Close a pending execution as completed and pay the developer and the platform in one transaction
+# Mark a pending execution completed and pay both shares in one transaction
 @retry_on_deadlock
 def _complete(execution_id: int, response: str, platform_id: int) -> bool:
 	with transaction() as tx:
@@ -131,7 +131,7 @@ def _complete(execution_id: int, response: str, platform_id: int) -> bool:
 			one=True,
 		)
 
-		# An execution that was closed meanwhile is not paid a second time
+		# A closed execution is not paid twice
 		if execution["status"] != "pending":
 			return False
 		cost = execution["cost_usd"]
@@ -142,7 +142,7 @@ def _complete(execution_id: int, response: str, platform_id: int) -> bool:
 			(response[:MAX_RESPONSE_LENGTH], shares[0], shares[1], execution_id),
 		)
 
-		# The accounts are locked by id and the credit does not depend on their status
+		# The accounts are locked first and credit ignores their status
 		if cost > 0:
 			_lock_accounts(tx, execution["developer_id"], platform_id)
 			_move_credit(tx, execution["developer_id"], shares[0], "agent_earning", execution_id)
@@ -158,7 +158,7 @@ def _complete(execution_id: int, response: str, platform_id: int) -> bool:
 		return True
 
 
-# Close a pending execution as failed and return the price to the user in one transaction
+# Mark a pending execution failed and refund it in one transaction
 @retry_on_deadlock
 def _fail(execution_id: int, reason: str) -> bool:
 	with transaction() as tx:
@@ -168,7 +168,7 @@ def _fail(execution_id: int, reason: str) -> bool:
 			one=True,
 		)
 
-		# An execution that was closed meanwhile is not refunded a second time
+		# A closed execution is not refunded twice
 		if execution["status"] != "pending":
 			return False
 		tx.execute(
@@ -194,7 +194,7 @@ def _fail(execution_id: int, reason: str) -> bool:
 		return True
 
 
-# Refund the executions of the account that stayed pending for longer than any call can last
+# Refund executions pending longer than any model call can last
 def expire_stale(account_id: int) -> None:
 	stale = query(
 		"SELECT id FROM executions WHERE account_id = %s AND status = 'pending' "
@@ -215,13 +215,13 @@ def _read_execution(account_id: int, execution_id: int) -> dict | None:
 	)
 
 
-# Return an execution as a dictionary with the label of the failure reason
+# Add the label of the failure reason to an execution
 def _describe(execution: dict) -> dict:
 	execution["failure_label"] = FAILURE_REASONS.get(execution["failure_reason"])
 	return execution
 
 
-# Answer a repeated key with the saved execution and refuse a different request or one still running
+# Answer a repeated key with the saved result or refuse it
 def _replay(account_id: int, key: str, fingerprint: str) -> dict:
 	saved = query(
 		"SELECT id, request_hash, status FROM executions WHERE account_id = %s AND idempotency_key = %s",
@@ -235,19 +235,19 @@ def _replay(account_id: int, key: str, fingerprint: str) -> dict:
 	return _describe(_read_execution(account_id, saved["id"]))
 
 
-# Run an agent for one account and return the execution and whether it was created now
+# Run an agent and report whether a new execution was created
 def run_execution(account_id: int, agent_id: int, key: str, prompt: str) -> tuple[dict, bool]:
 	expire_stale(account_id)
 	fingerprint = request_hash(agent_id, prompt)
 
-	# The platform account is read before the charge so a missing one never leaves a charge behind
+	# Read the platform account first so no charge is left behind
 	platform_id = _platform_id()
 	try:
 		charge = _charge(account_id, agent_id, key, fingerprint, prompt)
 	except DuplicateError:
 		return _replay(account_id, key, fingerprint), False
 
-	# The model is called outside of every transaction and the result is saved in another one
+	# Call the model outside transactions and save the result in another
 	try:
 		response = external_api.chat_completion(charge.model, prompt)
 	except external_api.ExternalApiError:
@@ -263,7 +263,7 @@ def get_execution(account_id: int, execution_id: int) -> dict | None:
 	return _describe(execution) if execution else None
 
 
-# List the latest executions of the account with a short summary of the prompt and the response
+# List the latest executions with short prompt and response summaries
 def own_executions(account_id: int) -> list[dict]:
 	rows = query(
 		"SELECT e.id, e.agent_id, a.name AS agent_name, e.status, e.cost_usd, e.failure_reason, e.created_at, "
@@ -274,7 +274,7 @@ def own_executions(account_id: int) -> list[dict]:
 	return [_describe(row) for row in rows]
 
 
-# List what the agents of a developer earned without the text of the users
+# List developer earnings without the text of the users
 def agent_earnings(developer_id: int) -> list[dict]:
 	return query(
 		"SELECT e.id, a.name AS agent_name, e.status, e.cost_usd, e.developer_share, e.created_at "
@@ -284,7 +284,7 @@ def agent_earnings(developer_id: int) -> list[dict]:
 	)
 
 
-# List the amounts of the latest executions and the totals for the administrators
+# List the amounts of the latest executions for administrators
 def all_executions() -> dict:
 	rows = query(
 		"SELECT e.id, a.name AS agent_name, u.email AS user_email, e.status, e.cost_usd, "

@@ -17,7 +17,7 @@ MAX_AMOUNT = Decimal("9999999999.99")
 HISTORY_LIMIT = 50
 
 
-# Lock both accounts in the order of their ids so two crossed transfers cannot deadlock
+# Lock accounts by id order so crossed transfers cannot deadlock
 def _lock_accounts(tx, first_id: int, second_id: int) -> list:
 	return tx.query(
 		"SELECT id, status FROM accounts WHERE id IN (%s, %s) ORDER BY id FOR UPDATE",
@@ -25,7 +25,7 @@ def _lock_accounts(tx, first_id: int, second_id: int) -> list:
 	)
 
 
-# Move credit between two accounts in one transaction and repeat it after a deadlock
+# Move credit in one transaction with deadlock retry
 @retry_on_deadlock
 def _transfer(sender_id: int, recipient_id: int, amount: Decimal) -> int:
 	with transaction() as tx:
@@ -41,7 +41,7 @@ def _transfer(sender_id: int, recipient_id: int, amount: Decimal) -> int:
 			raise NotEnoughBalanceError
 		tx.execute("UPDATE accounts SET balance = balance + %s WHERE id = %s", (amount, recipient_id))
 
-		# The transfer and its two ledger rows are saved in the same transaction
+		# Save the transfer and its two ledger rows together
 		transfer_id = tx.insert(
 			"INSERT INTO transfers (from_account_id, to_account_id, amount) VALUES (%s, %s, %s)",
 			(sender_id, recipient_id, amount),
@@ -93,10 +93,10 @@ def create_transfer():
 	amount = parse_usd(data.get("amount"), MAX_AMOUNT)
 	sender_id = actor.id
 
-	# The recipient id and role never change, so they can be read before the transaction
+	# Recipient id and role are stable so read them before the transaction
 	recipient = find_target_by_email(recipient_email)
 
-	# An account that cannot receive credit looks like an account that does not exist
+	# Hide accounts that cannot receive credit as missing
 	if not recipient or not can(actor, RECEIVE_CREDIT, recipient):
 		abort(404, description="The recipient was not found.")
 	if recipient.id == sender_id:

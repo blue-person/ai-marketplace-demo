@@ -10,7 +10,7 @@ from app.schedules import validate_schedule
 from app.seed import check_admin_passwords, read_service_key
 
 
-# The delivery asks for two accounts of each role that signs in
+# The case has two administrator accounts
 def test_the_case_offers_two_administrators(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	assert [account["role"] for account in load_case()["admin_accounts"]] == ["admin", "admin"]
@@ -43,7 +43,7 @@ def test_refuses_the_placeholder_of_the_example_file(monkeypatch):
 		read_service_key("ROBOT_KEY")
 
 
-# The agents of the case follow the same rules as the ones that developers publish
+# Case agents pass the same rules as published agents
 def test_the_agents_of_the_case_pass_the_publication_rules(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	case = load_case()
@@ -53,7 +53,7 @@ def test_the_agents_of_the_case_pass_the_publication_rules(monkeypatch):
 		assert agent["status"] in ("pending", "approved", "rejected")
 
 
-# The case has an agent in each status and a reason only for the rejected one
+# The case covers every agent status and only rejected agents have a reason
 def test_the_case_has_an_agent_in_each_status_and_a_reason_only_for_the_rejected_one(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	agents = load_case()["agents"]
@@ -63,7 +63,7 @@ def test_the_case_has_an_agent_in_each_status_and_a_reason_only_for_the_rejected
 		assert agent.get("rejection_reason", "other") in REJECTION_REASONS
 
 
-# The developers of the agents are test accounts of the case with the developer role
+# Agent developers are developer accounts of the case
 def test_the_developers_of_the_agents_are_developer_accounts_of_the_case(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	case = load_case()
@@ -71,14 +71,14 @@ def test_the_developers_of_the_agents_are_developer_accounts_of_the_case(monkeyp
 	assert {agent["developer"] for agent in case["agents"]} <= developers
 
 
-# The schedules of the case follow the same rules as the ones that people create
+# Case schedules pass the same validation as user input
 def test_the_schedules_of_the_case_pass_the_creation_rules(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	for item in load_case()["schedules"]:
 		assert validate_schedule({**item, "agent_id": 1})["kind"] == item["kind"]
 
 
-# The case has a recurring, a conditional and a paused schedule
+# The case has recurring and conditional schedules and one paused
 def test_the_case_has_a_recurring_a_conditional_and_a_paused_schedule(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	items = load_case()["schedules"]
@@ -86,7 +86,7 @@ def test_the_case_has_a_recurring_a_conditional_and_a_paused_schedule(monkeypatc
 	assert [item["status"] for item in items if "status" in item] == ["paused"]
 
 
-# The accounts and the agents of the schedules exist in the case and the agents are approved
+# Schedules use case accounts and approved agents
 def test_the_schedules_of_the_case_use_accounts_and_approved_agents_of_the_case(monkeypatch):
 	monkeypatch.setenv("CASE", "marketplace")
 	case = load_case()
@@ -97,7 +97,7 @@ def test_the_schedules_of_the_case_use_accounts_and_approved_agents_of_the_case(
 		assert (item["developer"], item["agent"]) in approved
 
 
-# Administrators of the tests, with the variable that holds the password of each one
+# Test administrators and the variable with each password
 ADMINS = [
 	{"name": "John Doe", "email": "john@marketplace.test", "password_env": "TEST_JOHN_PASSWORD"},
 	{"name": "Jane Doe", "email": "jane@marketplace.test", "password_env": "TEST_JANE_PASSWORD"},
@@ -116,7 +116,7 @@ def test_the_seed_accepts_strong_administrator_passwords(monkeypatch):
 	check_admin_passwords(ADMINS)
 
 
-# A weak password stops the seed with the name of the variable and without the password
+# A weak password stops the seed and names only the variable
 @pytest.mark.parametrize("weak", ["change-me", "Qwerty123456789!", "x" * 80, ""])
 def test_the_seed_stops_for_a_weak_administrator_password(monkeypatch, weak):
 	_set_passwords(monkeypatch, "Violin7Harbor!Quartz42", weak)
@@ -136,7 +136,7 @@ def test_the_seed_stops_when_the_password_variable_is_missing(monkeypatch):
 		check_admin_passwords(ADMINS)
 
 
-# An administrator needs a score of four, which is higher than the score of a public account
+# Administrators need a password score of four
 def test_the_seed_asks_administrators_for_a_score_of_four(monkeypatch):
 	result = {"score": 3, "feedback": {"warning": "", "suggestions": []}}
 	monkeypatch.setattr(passwords, "zxcvbn", lambda password, user_inputs=None: result)

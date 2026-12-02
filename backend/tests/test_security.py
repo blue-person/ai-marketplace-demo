@@ -40,7 +40,7 @@ def test_a_json_object_is_returned_as_it_comes():
 		assert read_json_object() == {"amount": "5.00"}
 
 
-# A body that is not an object gives an empty dictionary so the route can answer 400
+# A body that is not an object gives an empty dictionary
 @pytest.mark.parametrize("body", [[1, 2], "text", 5, True])
 def test_a_json_body_that_is_not_an_object_gives_an_empty_dictionary(body):
 	with Flask("test").test_request_context(json=body):
@@ -65,7 +65,7 @@ SESSION_USER = {"id": 2, "name": "Dev", "email": "d@x.test", "role": "developer"
 JSON_HEADERS = {"X-Requested-With": "fetch", "Content-Type": "application/json"}
 
 
-# Small app with one route behind the decorator and the key and the session replaced by fakes
+# Small app with one protected route and fake key and session
 def _client(monkeypatch, key_actor=KEY_ACTOR, session_user=SESSION_USER):
 	failures = []
 	monkeypatch.setattr(security, "api_key_actor", lambda: key_actor)
@@ -82,7 +82,7 @@ def _client(monkeypatch, key_actor=KEY_ACTOR, session_user=SESSION_USER):
 	return app.test_client(), failures
 
 
-# A valid key works without the header and the JSON type that the session needs
+# A valid key needs neither the header nor the JSON type
 def test_a_valid_key_needs_no_csrf_header(monkeypatch):
 	client, _failures = _client(monkeypatch)
 	response = client.post("/run", headers={"Authorization": "Bearer mk_abc"}, data="x")
@@ -90,7 +90,7 @@ def test_a_valid_key_needs_no_csrf_header(monkeypatch):
 	assert response.get_json() == {"actor_id": 1}
 
 
-# A key that is not valid is refused and recorded even when a session exists
+# An invalid key is refused and recorded even with a session
 def test_an_invalid_key_is_refused_and_recorded_even_with_a_session(monkeypatch):
 	client, failures = _client(monkeypatch, key_actor=None)
 	response = client.post("/run", headers={"Authorization": "Bearer mk_bad", **JSON_HEADERS})
@@ -98,7 +98,7 @@ def test_an_invalid_key_is_refused_and_recorded_even_with_a_session(monkeypatch)
 	assert failures == [("authn_api_key_fail", "failure", None)]
 
 
-# A session that changes data without the header of the page is refused with a 403
+# A session change without the header is refused with 403
 def test_a_session_post_without_the_header_is_refused(monkeypatch):
 	client, _failures = _client(monkeypatch)
 	response = client.post("/run", headers={"Content-Type": "application/json"}, data="{}")

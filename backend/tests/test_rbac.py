@@ -94,7 +94,7 @@ def test_only_the_robot_and_the_admin_read_the_pending_registrations():
 	assert can(DEVELOPER, LIST_REGISTRATIONS) is False
 
 
-# An account that is not active can do nothing even when it is an administrator
+# An inactive account gets no permission even as admin
 def test_a_suspended_admin_cannot_list_registrations():
 	assert can(SUSPENDED_ADMIN, LIST_REGISTRATIONS) is False
 
@@ -105,7 +105,7 @@ def test_bot_is_refused_the_platform_actions_outside_the_approval_flow(action):
 	assert can(BOT, action) is False
 
 
-# Only an administrator reads the audit log
+# Only an admin reads the audit log
 @pytest.mark.parametrize("actor", [DEVELOPER, BOT])
 def test_only_an_admin_views_the_audit_log(actor):
 	assert can(ADMIN, VIEW_AUDIT) is True
@@ -186,7 +186,7 @@ def test_an_unknown_action_is_denied():
 	assert can(ADMIN, "delete_everything") is False
 
 
-# The library matches the exact type of the resource, so a dictionary is denied
+# A dictionary resource has no rules and is denied
 def test_a_resource_of_a_type_without_rules_is_denied():
 	assert can(ADMIN, APPROVE_REGISTRATION, {"id": 10, "status": "pending"}) is False
 
@@ -197,7 +197,7 @@ def test_require_refuses_the_request_with_a_403():
 		require(DEVELOPER, APPROVE_REGISTRATION, COMPLETE)
 
 
-# A refused request leaves an event with the actor, the account and the permission
+# A refused request is recorded in the audit log
 def test_require_records_the_refusal_in_the_audit_log(monkeypatch):
 	calls = []
 	monkeypatch.setattr(audit, "record_alone", lambda *args, **kwargs: calls.append((args, kwargs)))
@@ -223,7 +223,7 @@ def test_require_lets_a_permitted_request_through():
 		assert require(ADMIN, APPROVE_REGISTRATION, COMPLETE) is None
 
 
-# The platform marker is the default resource of the actions that act on no account
+# The platform marker is the default resource
 def test_the_platform_marker_is_the_default_resource():
 	assert can(ADMIN, LIST_ACCOUNTS, PLATFORM) is True
 
@@ -255,7 +255,7 @@ def test_only_an_active_admin_reviews_agents(actor):
 	assert can(actor, REVIEW_AGENTS) is False
 
 
-# Nobody suspends the platform account, not even an administrator
+# Not even an administrator suspends the platform account
 @pytest.mark.parametrize("actor", [ADMIN, DEVELOPER, BOT])
 def test_nobody_changes_the_status_of_the_platform_account(actor):
 	assert can(actor, MANAGE_ACCOUNT_STATUS, SYSTEM_ACCOUNT) is False
@@ -268,7 +268,7 @@ def test_a_developer_and_a_company_run_agents(action, actor):
 	assert can(actor, action) is True
 
 
-# An administrator, the robot and a suspended account do not run agents
+# Administrators and robots and suspended accounts do not run agents
 @pytest.mark.parametrize("action", [EXECUTE_AGENT, LIST_OWN_EXECUTIONS])
 @pytest.mark.parametrize("actor", [ADMIN, BOT, SUSPENDED_DEVELOPER])
 def test_other_roles_and_suspended_accounts_do_not_run_agents(action, actor):
@@ -303,14 +303,14 @@ def test_a_developer_and_a_company_schedule_agents(action, actor):
 	assert can(actor, action) is True
 
 
-# An administrator, both robots and a suspended account do not schedule agents
+# Other roles and suspended accounts cannot schedule agents
 @pytest.mark.parametrize("action", [SCHEDULE_AGENT, LIST_OWN_SCHEDULES])
 @pytest.mark.parametrize("actor", [ADMIN, BOT, DISPATCHER, SUSPENDED_DEVELOPER])
 def test_other_roles_and_suspended_accounts_do_not_schedule_agents(action, actor):
 	assert can(actor, action) is False
 
 
-# Only the owner manages the schedule and neither the administrator nor another account does
+# Only the owner manages a schedule
 @pytest.mark.parametrize("actor", [OTHER_DEVELOPER, COMPANY, ADMIN, BOT, DISPATCHER, SUSPENDED_DEVELOPER])
 def test_only_the_owner_manages_a_schedule(actor):
 	assert can(DEVELOPER, MANAGE_SCHEDULE, DEVELOPER_SCHEDULE) is True
@@ -326,21 +326,21 @@ def test_only_an_active_admin_moderates_schedules(actor):
 	assert can(actor, MODERATE_SCHEDULE, DEVELOPER_SCHEDULE) is False
 
 
-# Only the dispatch robot launches schedules and the approval robot does not
+# Only the dispatch robot launches schedules
 @pytest.mark.parametrize("actor", [ADMIN, BOT, DEVELOPER, COMPANY, SUSPENDED_ADMIN])
 def test_only_the_dispatch_robot_launches_schedules(actor):
 	assert can(DISPATCHER, DISPATCH_SCHEDULES) is True
 	assert can(actor, DISPATCH_SCHEDULES) is False
 
 
-# The dispatch robot cannot approve or list registrations and the approval robot cannot launch
+# Each robot can only do its own task
 def test_each_robot_can_only_do_its_own_task():
 	assert can(DISPATCHER, APPROVE_REGISTRATION, COMPLETE) is False
 	assert can(DISPATCHER, LIST_REGISTRATIONS) is False
 	assert can(BOT, DISPATCH_SCHEDULES) is False
 
 
-# The dispatch robot owns nothing so it manages no key and no name
+# The dispatch robot owns no account
 def test_the_dispatch_robot_owns_no_account():
 	assert can(DISPATCHER, MANAGE_API_KEY, DISPATCHER_ACCOUNT) is False
 	assert can(DISPATCHER, RENAME_ACCOUNT, DISPATCHER_ACCOUNT) is False

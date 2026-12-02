@@ -8,7 +8,7 @@ from flask import current_app
 # Import modules
 from . import background, tls
 
-# Log singleton
+# Logger for the mail module
 log = logging.getLogger(__name__)
 
 
@@ -20,7 +20,7 @@ def send(recipient: str, subject: str, body: str) -> bool:
 	message["Subject"] = subject
 	message.set_content(body)
 
-	# Return False and send nothing when the server cannot be reached over verified TLS
+	# Return False when the server cannot be reached over verified TLS
 	try:
 		with smtplib.SMTP(current_app.config["SMTP_HOST"], current_app.config["SMTP_PORT"], timeout=5) as smtp:
 			smtp.starttls(context=tls.client_context())
@@ -31,6 +31,6 @@ def send(recipient: str, subject: str, body: str) -> bool:
 		return False
 
 
-# Send in a thread so the answer to the request takes the same time whether or not an email goes out
+# Send in a thread so the response does not wait for SMTP
 def send_later(recipient: str, subject: str, body: str) -> Future:
 	return background.run_later(send, recipient, subject, body)

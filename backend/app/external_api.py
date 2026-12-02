@@ -49,7 +49,7 @@ def post(address: str, body: dict) -> requests.Response:
 		raise ExternalApiError(str(error)) from error
 
 
-# Return the identifiers of the models the external API offers and refuse an answer that is not a list of models
+# Return the ids of the models offered by the external API
 def list_models() -> list[str]:
 	response = get(url("models"))
 	if not response.ok:
@@ -60,7 +60,7 @@ def list_models() -> list[str]:
 		raise ExternalApiError("The list of models has an unexpected format") from error
 
 
-# Send the prompt to the model and return the text of the answer or raise ExternalApiError when it is unusable
+# Send the prompt and return the answer text or raise an error
 def chat_completion(model: str, prompt: str) -> str:
 	response = post(url("chat/completions"), {"model": model, "messages": [{"role": "user", "content": prompt}]})
 	if not response.ok:

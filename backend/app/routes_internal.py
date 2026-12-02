@@ -42,7 +42,7 @@ def list_due_schedules():
 	return jsonify(schedules=[{"id": schedule_id} for schedule_id in schedules.due_ids()])
 
 
-# Launch one schedule in the name of the dispatch robot when it is still due
+# Launch one due schedule in the name of the dispatcher
 @bp.post("/schedules/<int:schedule_id>/launch")
 @api_key_required
 def launch_schedule(schedule_id):

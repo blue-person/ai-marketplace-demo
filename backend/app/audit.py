@@ -5,7 +5,7 @@ import logging
 # Import modules
 from .db import query, retry_on_deadlock, transaction
 
-# Log singleton
+# Logger for the audit events
 log = logging.getLogger(__name__)
 
 # Constants
@@ -62,7 +62,7 @@ def _check(action: str, outcome: str) -> None:
 		raise ValueError(f"Unknown audit outcome {outcome}")
 
 
-# Write the event inside an open transaction so it is undone together with the action
+# Write the event in the open transaction so a rollback removes it
 def record(
 	tx,
 	action: str,
@@ -82,7 +82,7 @@ def record(
 		(ACTIONS[action], action, outcome, actor_id, target_id, target_label, stored_details),
 	)
 
-	# The table is the source of truth and this line only helps to read the container log
+	# The table is the source of truth and this line helps read logs
 	log.info("audit %s %s actor=%s target=%s", action, outcome, actor_id, target_id or target_label)
 
 
@@ -93,7 +93,7 @@ def _record_in_new_transaction(*args, **kwargs) -> None:
 		record(tx, *args, **kwargs)
 
 
-# Write an event that has no action to share a transaction with and never stop the request
+# Write an event alone and never break the request
 def record_alone(
 	action: str,
 	outcome: str,
@@ -104,7 +104,7 @@ def record_alone(
 ) -> None:
 	_check(action, outcome)
 
-	# A failure of the audit log must not break the answer of the application
+	# A failed audit write must not break the response
 	try:
 		_record_in_new_transaction(action, outcome, actor_id, target_id, target_label, details)
 	except Exception:
@@ -118,7 +118,7 @@ def _read_details(value) -> dict | None:
 	return value
 
 
-# List the newest events first and narrow them with the filters that are given
+# List the newest events and apply the filters that are given
 def list_events(
 	category: str | None = None,
 	action: str | None = None,
@@ -126,7 +126,7 @@ def list_events(
 	before_id: int | None = None,
 ) -> list[dict]:
 
-	# Each condition has the values for its placeholders and is used only when the first one is given
+	# Use a condition only when its filter value is given
 	filters = {
 		"e.category = %s": (category,),
 		"e.action = %s": (action,),

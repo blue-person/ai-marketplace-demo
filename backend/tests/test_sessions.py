@@ -36,7 +36,7 @@ def _use(monkeypatch, tx):
 	monkeypatch.setattr(sessions, "transaction", fake_transaction)
 
 
-# The table receives the hash of the token and the browser receives the token
+# Only the hash of the token is stored
 def test_start_stores_only_the_hash_of_the_token(monkeypatch):
 	tx = FakeTx()
 	_use(monkeypatch, tx)
@@ -71,7 +71,7 @@ def test_the_update_checks_the_idle_limit_the_absolute_limit_and_the_closing(mon
 	assert params[1:] == (sessions.IDLE_TIMEOUT_SECONDS, sessions.ABSOLUTE_TIMEOUT_SECONDS)
 
 
-# A session that the update refused gives no account and nothing else is read
+# A refused session gives no account and reads nothing
 def test_a_refused_session_gives_no_account(monkeypatch):
 	tx = FakeTx(changed=0)
 	_use(monkeypatch, tx)
@@ -79,7 +79,7 @@ def test_a_refused_session_gives_no_account(monkeypatch):
 	assert tx.reads == []
 
 
-# The limits are the ones of the standard
+# Idle and total session limits have fixed values
 def test_the_limits_are_fifteen_minutes_idle_and_eight_hours_in_total():
 	assert sessions.IDLE_TIMEOUT_SECONDS == 15 * 60
 	assert sessions.ABSOLUTE_TIMEOUT_SECONDS == 8 * 60 * 60
@@ -105,7 +105,7 @@ def test_end_all_closes_only_the_open_sessions_of_the_account():
 	assert params == (7,)
 
 
-# Replacing the sessions closes the old ones before it stores the new one and keeps only the hash
+# Replacing sessions closes the old ones and stores a hash
 def test_replace_all_closes_the_old_sessions_and_opens_a_new_one():
 	tx = FakeTx()
 	token = sessions.replace_all(tx, 7)

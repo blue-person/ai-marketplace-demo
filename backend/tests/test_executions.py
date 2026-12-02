@@ -14,12 +14,15 @@ from app.money import NotEnoughBalanceError
 KEY = "0b8f4c1e-6a52-4c3a-9d7e-2f1a5b6c7d8e"
 
 
-# Calls that the flow of an execution makes, in order
+# Calls that an execution makes in order
 class Recorder:
 	def __init__(self):
 		self.calls = []
 
+	# Return a fake that records its call and returns the result
 	def add(self, name, result=None):
+
+		# Record the call then raise or return the result
 		def fake(*args, **kwargs):
 			self.calls.append((name, args))
 			if isinstance(result, Exception):
@@ -29,7 +32,7 @@ class Recorder:
 		return fake
 
 
-# Replace the database and the model with fakes and return the recorder of the calls
+# Replace the database and the model and return the recorder
 def _fake_flow(monkeypatch, model_result="The answer", charge_result=None):
 	recorder = Recorder()
 	monkeypatch.setattr(executions, "expire_stale", recorder.add("expire"))
@@ -61,13 +64,13 @@ def test_a_missing_or_malformed_key_is_refused(value):
 		executions.read_idempotency_key(value)
 
 
-# A prompt is trimmed and one of the limit length is accepted
+# A trimmed prompt and one at the limit are accepted
 def test_a_prompt_is_trimmed_and_the_limit_is_accepted():
 	assert executions.read_prompt({"prompt": "  hello  "}) == "hello"
 	assert len(executions.read_prompt({"prompt": "x" * executions.MAX_PROMPT_LENGTH})) == executions.MAX_PROMPT_LENGTH
 
 
-# A prompt that is missing, empty, not a text or too long is refused with a 400
+# A missing empty or long prompt gets a 400
 @pytest.mark.parametrize("value", [None, "", "   ", 5, ["a"], {"a": 1}, "x" * (executions.MAX_PROMPT_LENGTH + 1)])
 def test_a_bad_prompt_is_refused(value):
 	with pytest.raises(BadRequest):
@@ -109,7 +112,7 @@ def test_the_model_is_not_called_when_the_charge_fails(monkeypatch):
 	assert "model" not in _names(recorder)
 
 
-# The charge is made before the model is called and the model before the payment
+# The charge comes before the model and the payment after it
 def test_the_model_is_called_between_the_charge_and_the_payment(monkeypatch):
 	recorder = _fake_flow(monkeypatch)
 	executions.run_execution(4, 3, KEY, "hello")
@@ -117,7 +120,7 @@ def test_the_model_is_called_between_the_charge_and_the_payment(monkeypatch):
 	assert names.index("charge") < names.index("model") < names.index("complete")
 
 
-# A repeated key with the same request returns the saved execution and calls nothing else
+# A repeated key with the same request returns the saved execution
 def test_a_repeated_key_returns_the_saved_execution(monkeypatch):
 	recorder = _fake_flow(monkeypatch, charge_result=DuplicateError())
 	saved = {"id": 7, "request_hash": executions.request_hash(3, "hello"), "status": "completed"}
@@ -137,7 +140,7 @@ def test_a_repeated_key_with_another_request_is_refused(monkeypatch):
 		executions.run_execution(4, 3, KEY, "hello")
 
 
-# A repeated key while the first request still runs is refused with a 409
+# A repeated key during a running request gets a 409
 def test_a_repeated_key_while_running_is_refused(monkeypatch):
 	_fake_flow(monkeypatch, charge_result=DuplicateError())
 	saved = {"id": 7, "request_hash": executions.request_hash(3, "hello"), "status": "pending"}
@@ -146,12 +149,12 @@ def test_a_repeated_key_while_running_is_refused(monkeypatch):
 		executions.run_execution(4, 3, KEY, "hello")
 
 
-# The failure reasons of the table have a label for the user
+# Every failure reason has a label
 def test_every_failure_reason_has_a_label():
 	assert set(executions.FAILURE_REASONS) == {"service_unavailable", "expired"}
 
 
-# Transaction that records the statements and answers the reads with the rows it was given
+# Fake transaction that records statements and answers reads
 class FakeTx:
 	def __init__(self, reads=None, changed=1):
 		self.reads = reads or {}
@@ -159,25 +162,29 @@ class FakeTx:
 		self.executed = []
 		self.inserted = []
 
+	# Return the canned row for the statement
 	def query(self, sql, params=(), one=False):
 		for part, row in self.reads.items():
 			if part in sql:
 				return row
 		return None if one else []
 
+	# Record the statement and return the changed count
 	def execute(self, sql, params=()):
 		self.executed.append((sql, params))
 		return self.changed
 
+	# Record the insert and return a new id
 	def insert(self, sql, params=()):
 		self.inserted.append((sql, params))
 		return 7
 
 
-# Use the fake transaction in place of the real one and record the audit events
+# Replace the transaction and collect the audit events
 def _use(monkeypatch, tx):
 	events = []
 
+	# Yield the fake transaction in place of the real one
 	@contextmanager
 	def fake_transaction():
 		yield tx
@@ -191,7 +198,7 @@ AGENT = {"developer_id": 3, "price_usd": Decimal("0.50"), "model": "a/one"}
 PENDING = {"account_id": 4, "agent_id": 3, "developer_id": 3, "cost_usd": Decimal("0.50"), "status": "pending"}
 
 
-# The price is taken with a conditional update and the charge is written in the ledger
+# The charge is conditional and written in the ledger
 def test_the_charge_is_conditional_and_written_in_the_ledger(monkeypatch):
 	tx = FakeTx({"FROM agents": AGENT})
 	_use(monkeypatch, tx)
@@ -220,7 +227,7 @@ def test_the_developer_runs_the_own_agent_for_free(monkeypatch):
 	assert tx.inserted[0][1][-1] == 0
 
 
-# An agent that does not exist or is not approved is a 404 and nothing is written
+# An unknown or unapproved agent gets a 404
 def test_an_unknown_agent_is_a_404(monkeypatch):
 	tx = FakeTx()
 	_use(monkeypatch, tx)
@@ -260,7 +267,7 @@ def test_a_closed_execution_is_not_paid_again(monkeypatch, status):
 	assert events == []
 
 
-# A failed execution returns the whole price to the user with a new entry of the ledger
+# A failed execution refunds the price with a new ledger entry
 def test_a_failed_execution_refunds_the_user(monkeypatch):
 	tx = FakeTx({"FROM executions": PENDING})
 	events = _use(monkeypatch, tx)
@@ -274,7 +281,7 @@ def test_a_failed_execution_refunds_the_user(monkeypatch):
 	assert events == ["agent_execution_failed"]
 
 
-# An expired execution has its own event and a free one has nothing to refund
+# An expired free execution has no refund
 def test_an_expired_free_execution_refunds_nothing(monkeypatch):
 	tx = FakeTx({"FROM executions": {**PENDING, "cost_usd": Decimal("0.00")}})
 	events = _use(monkeypatch, tx)

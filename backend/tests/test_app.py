@@ -45,14 +45,16 @@ class FakeResponse:
 		self.ok = status_code < 400
 		self._body = body
 
+	# Return the body like the real response
 	def json(self):
 		return self._body
 
 
-# Ask the status as a signed in user and keep the addresses that the backend requested
+# Read the status as a signed in user and record the addresses
 def _status(app, monkeypatch, response, query=None):
 	asked = []
 
+	# Record the address and raise or return the fake answer
 	def answer(address, *arguments, **options):
 		asked.append(address)
 		if isinstance(response, Exception):
@@ -91,7 +93,7 @@ def test_the_status_ignores_an_address_of_the_user(app, monkeypatch):
 	assert asked == [f"{app.config['EXTERNAL_API_BASE_URL']}/models"]
 
 
-# The case of the health data asks for one sample because its service has no list of models
+# The health case asks for a sample since it has no model list
 @pytest.mark.parametrize("status_code, available", [(200, True), (500, False)])
 def test_the_health_case_asks_for_a_sample(app, monkeypatch, status_code, available):
 	app.config["CASE"] = {**app.config["CASE"], "key": "healthsync"}
@@ -110,7 +112,7 @@ def test_the_example_route_is_gone(app):
 	assert app.test_client().get("/api/example/external-api").status_code == 404
 
 
-# Replace every view with a spy and return the routes that change data with the list of the views that ran
+# Spy on every view and return the unsafe routes and the views reached
 def _spy_on_unsafe_routes(app, monkeypatch) -> tuple[list, list]:
 	reached = []
 	for endpoint in list(app.view_functions):
@@ -124,7 +126,7 @@ def _spy_on_unsafe_routes(app, monkeypatch) -> tuple[list, list]:
 	return routes, reached
 
 
-# The list that the next tests walk holds each kind of route that changes data
+# Every kind of write route is in the list
 def test_the_routes_that_change_data_are_found(app, monkeypatch):
 	routes, _ = _spy_on_unsafe_routes(app, monkeypatch)
 	expected = {
@@ -143,7 +145,7 @@ def test_the_routes_that_change_data_are_found(app, monkeypatch):
 	assert expected <= set(routes)
 
 
-# A script of this site sends the header and JSON, so every route lets its request through
+# A request from this site with the header passes every route
 def test_every_route_accepts_a_request_of_this_site(app, monkeypatch):
 	routes, reached = _spy_on_unsafe_routes(app, monkeypatch)
 	for method, path in routes:
@@ -174,7 +176,7 @@ def test_every_route_refuses_the_types_of_a_form(app, monkeypatch, content_type)
 	assert reached == []
 
 
-# A bearer key is never added by a browser, so a client with one needs no header
+# A bearer key is not sent by browsers so no header is needed
 def test_a_request_with_a_bearer_key_needs_no_header(app, monkeypatch):
 	routes, reached = _spy_on_unsafe_routes(app, monkeypatch)
 	for method, path in routes:
@@ -183,7 +185,7 @@ def test_a_request_with_a_bearer_key_needs_no_header(app, monkeypatch):
 	assert len(reached) == len(routes)
 
 
-# Other values of the Authorization header do not skip the check because a browser can add some of them
+# Other Authorization values must not skip the check
 @pytest.mark.parametrize("value", ["Basic dXNlcjpwYXNz", "Bearer", "Bearer   ", "mk_abc", ""])
 def test_another_authorization_header_does_not_skip_the_check(app, monkeypatch, value):
 	routes, reached = _spy_on_unsafe_routes(app, monkeypatch)
@@ -212,7 +214,7 @@ def test_a_preflight_of_another_origin_gets_no_permission(app):
 	assert [name for name, _ in response.headers if name.lower().startswith("access-control-")] == []
 
 
-# Read one of the two routes that write on a read, with a signed in user and fakes that count the writes
+# Call a read route that writes using fakes that count writes
 def _read_that_writes(app, monkeypatch, path, role, method="GET", headers=None):
 	writes = []
 	user = {"id": 1, "role": role, "status": "active"}
@@ -227,14 +229,14 @@ def _read_that_writes(app, monkeypatch, path, role, method="GET", headers=None):
 	return response.status_code, writes
 
 
-# A page of another origin can send a plain read with the cookie, so it writes nothing
+# A cross site read with the cookie writes nothing
 @pytest.mark.parametrize("method", ["GET", "HEAD"])
 @pytest.mark.parametrize("path, role", [("/api/executions", "company"), ("/api/admin/audit", "admin")])
 def test_a_read_that_writes_refuses_a_session_without_the_header(app, monkeypatch, path, role, method):
 	assert _read_that_writes(app, monkeypatch, path, role, method) == (403, [])
 
 
-# The interface sends the header, so it reads and the write happens
+# With the header the read works and the write happens
 @pytest.mark.parametrize(
 	"path, role, write", [("/api/executions", "company", "refund"), ("/api/admin/audit", "admin", "event")]
 )
@@ -243,7 +245,7 @@ def test_a_read_that_writes_accepts_the_header(app, monkeypatch, path, role, wri
 	assert _read_that_writes(app, monkeypatch, path, role, headers=headers) == (200, [write])
 
 
-# Only a bearer key replaces the header, because a browser can add other values of Authorization by itself
+# Only a bearer key replaces the header
 @pytest.mark.parametrize("value", ["Basic dXNlcjpwYXNz", "Bearer", "mk_abc"])
 @pytest.mark.parametrize("path, role", [("/api/executions", "company"), ("/api/admin/audit", "admin")])
 def test_another_authorization_header_does_not_replace_the_header_of_a_read(app, monkeypatch, path, role, value):
@@ -256,14 +258,14 @@ def test_a_key_lists_the_executions_without_the_header(app, monkeypatch):
 	assert _read_that_writes(app, monkeypatch, "/api/executions", "company", headers=headers) == (200, ["refund"])
 
 
-# The audit log needs a session, so a bearer key alone does not open it
+# The audit log needs a session and not only a key
 def test_a_key_does_not_open_the_audit_log(app, monkeypatch):
 	monkeypatch.setattr(security, "current_user", lambda: None)
 	response = app.test_client().get("/api/admin/audit", headers={"Authorization": "Bearer mk_abc"})
 	assert response.status_code == 401
 
 
-# Every answer of the API forbids storage, errors included
+# Every answer of the API forbids storage even on errors
 @pytest.mark.parametrize(
 	"method, path, status",
 	[
@@ -283,6 +285,8 @@ def test_every_api_answer_forbids_caching(app, method, path, status):
 
 # An unexpected error also forbids storage
 def test_an_unexpected_error_forbids_caching(app, monkeypatch):
+
+	# Raise an error from the health view
 	def fail():
 		raise RuntimeError("boom")
 

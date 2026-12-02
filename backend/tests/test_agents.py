@@ -30,7 +30,7 @@ def test_a_valid_publication_returns_the_clean_values():
 	assert isinstance(clean["price_usd"], Decimal)
 
 
-# A field that is missing or is not a text is refused with a 400
+# A missing or non text field gets a 400
 @pytest.mark.parametrize("field", ["name", "description", "test_endpoint"])
 @pytest.mark.parametrize("value", [None, "", "   ", 5, ["a"], {"a": 1}])
 def test_a_text_field_that_is_missing_or_not_a_text_is_refused(field, value):
@@ -38,7 +38,7 @@ def test_a_text_field_that_is_missing_or_not_a_text_is_refused(field, value):
 		agents.validate_submission(_data(**{field: value}), MODELS)
 
 
-# A field that is absent from the body is refused with a 400
+# An absent field gets a 400
 @pytest.mark.parametrize("field", list(VALID))
 def test_an_absent_field_is_refused(field):
 	data = _data()
@@ -47,7 +47,7 @@ def test_an_absent_field_is_refused(field):
 		agents.validate_submission(data, MODELS)
 
 
-# The length limits are accepted at the limit and refused one character after it
+# Length limits accept the limit and refuse one more
 @pytest.mark.parametrize(
 	"field, limit",
 	[("name", agents.MAX_NAME_LENGTH), ("description", agents.MAX_DESCRIPTION_LENGTH)],
@@ -58,7 +58,7 @@ def test_the_length_limits_are_exact(field, limit):
 		agents.validate_submission(_data(**{field: "a" * (limit + 1)}), MODELS)
 
 
-# The name cannot hold control characters but the description can have line breaks
+# Control characters are refused in the name only
 def test_the_name_refuses_control_characters_and_the_description_keeps_line_breaks():
 	with pytest.raises(BadRequest):
 		agents.validate_submission(_data(name="Line\nbreak"), MODELS)
@@ -72,20 +72,20 @@ def test_a_price_outside_the_rule_is_refused(price):
 		agents.validate_submission(_data(price_usd=price), MODELS)
 
 
-# The price limits are accepted and a number is read the same as a text
+# Price limits pass and a number reads like a text
 @pytest.mark.parametrize("price, expected", [("0.01", "0.01"), ("1000.00", "1000.00"), (5, "5"), (0.5, "0.5")])
 def test_the_price_limits_are_accepted(price, expected):
 	assert agents.validate_submission(_data(price_usd=price), MODELS)["price_usd"] == Decimal(expected)
 
 
-# A category that is not in the list or is not a text is refused
+# A category outside the list gets a 400
 @pytest.mark.parametrize("category", ["unknown", "", None, 5, ["writing"], {"a": 1}])
 def test_a_category_outside_the_list_is_refused(category):
 	with pytest.raises(BadRequest):
 		agents.validate_submission(_data(category=category), MODELS)
 
 
-# A model that the external API does not offer or is not a text is refused
+# A model the external API does not offer gets a 400
 @pytest.mark.parametrize("model", ["unknown/model", "", None, 5, ["simulated/echo-1"]])
 def test_a_model_outside_the_list_is_refused(model):
 	with pytest.raises(BadRequest):
@@ -111,7 +111,7 @@ def test_an_endpoint_with_another_scheme_or_without_host_is_refused(endpoint):
 	assert agents.is_valid_endpoint(endpoint) is False
 
 
-# Credentials in the address, white space, control characters and bad ports are refused
+# Credentials and spaces and bad ports are refused
 @pytest.mark.parametrize(
 	"endpoint",
 	[
@@ -166,13 +166,16 @@ class FakeTransaction:
 		self.executed = []
 		self.inserts = []
 
+	# Record the statement and return the changed count
 	def execute(self, sql, params=()):
 		self.executed.append((sql, params))
 		return self.changed
 
+	# Return the agent row of the update
 	def query(self, sql, params=(), one=False):
 		return {"developer_id": 3, "name": "Summarizer"}
 
+	# Record the insert and return a new id
 	def insert(self, sql, params=()):
 		self.inserts.append((sql, params))
 		return 1
@@ -180,17 +183,20 @@ class FakeTransaction:
 
 # Replace the transaction helper of the module with the double
 def _use(monkeypatch, tx):
+
+	# Context manager that yields the fake transaction
 	class Context:
 		def __enter__(self):
 			return tx
 
+		# Let errors propagate
 		def __exit__(self, *args):
 			return False
 
 	monkeypatch.setattr(agents, "transaction", Context)
 
 
-# The update only touches a pending agent and records the event with the developer as the target
+# Approve only a pending agent and record the event
 def test_approving_updates_only_a_pending_agent_and_records_the_event(monkeypatch):
 	tx = FakeTransaction(changed=1)
 	_use(monkeypatch, tx)

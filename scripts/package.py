@@ -106,7 +106,7 @@ def main() -> int:
 	# Save the fingerprint in a file next to the ZIP
 	(output.parent / (output.name + ".sha256")).write_text(f"{fingerprint}  {output.name}\n", encoding="utf-8")
 
-	# The fingerprint is registered on the platform together with the ZIP
+	# Print the fingerprint to register it with the ZIP
 	print(f"File:     {output.relative_to(ROOT)}  ({len(files)} files, {size_mb:.1f} MB)")
 	print(f"SHA-256:  {fingerprint}")
 	if size_mb > MAX_MB:

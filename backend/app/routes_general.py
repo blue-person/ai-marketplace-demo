@@ -36,7 +36,7 @@ def health():
 def public_config():
 	case = current_app.config["CASE"]
 
-	# Only the roles that the backend opens to the public are sent for the sign up form
+	# Send only the roles open to public sign up
 	registration_roles = [
 		{"key": key, "label": role["label"]} for key, role in case["roles"].items() if role["public_registration"]
 	]
@@ -55,7 +55,7 @@ def public_config():
 def directory():
 	term = request.args.get("q", "")
 
-	# Send the whole pattern as one parameter and leave the robots and the system account out of the list
+	# Send the pattern as one parameter and skip robot and system accounts
 	results = query(
 		"SELECT id, name, role FROM accounts WHERE status = 'active' AND role NOT IN ('bot', 'dispatcher', 'system') AND name LIKE %s ORDER BY name",
 		(f"%{term}%",),
@@ -63,10 +63,7 @@ def directory():
 	return jsonify(results=results)
 
 
-# Profile routes
-
-
-# Read the profile of the owner with the code and the prefix of the key
+# Read the owner profile with the referral code and key prefix
 def _owner_account(account_id: int) -> dict:
 	account = query(f"SELECT {OWNER_ACCOUNT_COLUMNS} FROM accounts WHERE id = %s", (account_id,), one=True)
 	key = query("SELECT key_prefix FROM api_keys WHERE account_id = %s", (account_id,), one=True)
@@ -74,7 +71,7 @@ def _owner_account(account_id: int) -> dict:
 	return account
 
 
-# Return the profile of one account to its owner or to an administrator
+# Return one account to its owner or an administrator
 @bp.get("/accounts/<int:account_id>")
 @login_required
 def get_account(account_id):
@@ -83,12 +80,12 @@ def get_account(account_id):
 	if account_id == actor.id:
 		return jsonify(account=_owner_account(account_id))
 
-	# An administrator sees the public columns of other accounts and never their codes
+	# Admins see the public columns of other accounts only
 	account = query(f"SELECT {PUBLIC_ACCOUNT_COLUMNS} FROM accounts WHERE id = %s", (account_id,), one=True)
 	return jsonify(account=account)
 
 
-# Change the name in one transaction with the old name locked and repeat it after a deadlock
+# Rename in one transaction with a lock and deadlock retry
 @retry_on_deadlock
 def _rename_account(account_id: int, name: str) -> None:
 	with transaction() as tx:
@@ -112,7 +109,7 @@ def update_account(account_id):
 	return jsonify(account=_owner_account(account_id))
 
 
-# Replace the API key of the signed in account and show the new one only once
+# Replace the API key and return the new one once
 @bp.post("/accounts/<int:account_id>/api-key")
 @login_required
 def create_api_key(account_id):
@@ -123,7 +120,7 @@ def create_api_key(account_id):
 	return jsonify(api_key=api_key.key, api_key_prefix=api_key.prefix), 201
 
 
-# Return None when the external API answers and the reason when it does not
+# Return the problem text or None when the API answers
 def _external_api_problem() -> str | None:
 	try:
 		if current_app.config["CASE"]["key"] == "healthsync":
@@ -140,7 +137,7 @@ def _external_api_problem() -> str | None:
 	return None
 
 
-# Report whether the external API answers without showing any detail of it
+# Report if the API answers without showing details
 @bp.get("/external-api/status")
 @login_required
 def external_api_status():

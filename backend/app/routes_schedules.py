@@ -21,7 +21,7 @@ def _balance(account_id: int):
 	return query("SELECT balance FROM accounts WHERE id = %s", (account_id,), one=True)["balance"]
 
 
-# Schedule an agent that is recurring or conditional for the account of the request
+# Create a recurring or conditional schedule
 @bp.post("")
 @key_or_session_required
 def create_schedule():
@@ -31,7 +31,7 @@ def create_schedule():
 	return jsonify(schedule_id=schedules.create(actor.id, schedule)), 201
 
 
-# List the schedules of the account with the limits that the forms show
+# List own schedules with the limits for the forms
 @bp.get("")
 @key_or_session_required
 def list_schedules():

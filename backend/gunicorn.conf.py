@@ -1,4 +1,4 @@
-# Application server for the backend (replaces the Flask development server).
+# Import libraries
 import ssl
 
 bind = "0.0.0.0:8000"

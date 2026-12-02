@@ -22,7 +22,7 @@ class FakeTx:
 		return self.changed
 
 
-# Replace the transaction, the token functions, the audit log and the email
+# Replace the transaction and the calls to other modules
 def _use(monkeypatch, tx, consumed=7, issued="tok"):
 	events, sent = [], []
 
@@ -49,7 +49,7 @@ def _client():
 	return app
 
 
-# The link keeps the token after the # so the browser does not send it to the server
+# The token goes in the fragment so the server never gets it
 def test_the_link_uses_the_public_address_and_a_fragment():
 	with _client().app_context():
 		assert verification.link("abc") == "https://site.test/verify#abc"
@@ -106,7 +106,7 @@ def test_the_email_has_the_link(monkeypatch):
 	assert sent[0][0] == "ana@marketplace.test"
 
 
-# The route refuses a missing, a long or a rejected token with the same answer
+# The route gives one answer for any bad token
 @pytest.mark.parametrize("body", [{}, {"token": "x" * 101}, {"token": "abc"}])
 def test_the_verify_route_refuses_a_bad_token(monkeypatch, body):
 	monkeypatch.setattr(routes_auth.verification, "verify_email", lambda token: False)
@@ -121,7 +121,7 @@ def test_the_verify_route_accepts_a_good_token(monkeypatch):
 	assert _client().test_client().post("/api/auth/verify-email", json={"token": "abc"}).status_code == 200
 
 
-# The resend route gives the same answer for an account that exists and one that does not
+# Resend gives the same answer for known and unknown emails
 def test_the_resend_route_answers_the_same_for_every_email(monkeypatch):
 	monkeypatch.setattr(routes_auth.verification, "resend_link", lambda email: None)
 	client = _client().test_client()
@@ -149,7 +149,7 @@ def test_resend_hands_everything_to_the_background(monkeypatch):
 	assert seen == [(verification._send_new_link, ("ana@marketplace.test",))]
 
 
-# The email tells what happens after the check, which depends on the status of the account
+# The email text depends on the account status
 @pytest.mark.parametrize(
 	"status, sentence",
 	[
@@ -166,7 +166,7 @@ def test_the_email_says_what_comes_after_the_check(monkeypatch, status, sentence
 	assert "expires in 24 hours" in body and "you did not sign up, you can ignore this email" in body
 
 
-# The link of a sign up goes out through the background and never inside the request
+# The link goes out in the background and not in the request
 def test_send_link_uses_the_background(monkeypatch):
 	_, sent = _use(monkeypatch, FakeTx())
 	monkeypatch.setattr(

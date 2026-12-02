@@ -27,12 +27,12 @@ _hasher = PasswordHasher(time_cost=TIME_COST, memory_cost=MEMORY_COST_KIB, paral
 _DUMMY_HASH = _hasher.hash(secrets.token_urlsafe(16))
 
 
-# True for a punctuation mark or a symbol according to the Unicode categories
+# True for a punctuation mark or a symbol
 def _is_symbol(character: str) -> bool:
 	return unicodedata.category(character)[0] in ("P", "S")
 
 
-# True when the password has the length and the kinds of characters that the rules ask for
+# True when the password meets the length and character rules
 def is_acceptable_password(password: str) -> bool:
 	if not MIN_PASSWORD_LENGTH <= len(password) <= MAX_PASSWORD_LENGTH:
 		return False
@@ -48,16 +48,16 @@ def _as_sentence(text: str) -> str:
 	return text.rstrip(". ") + "."
 
 
-# Minimum score of the estimator for the role, higher for an administrator
+# Minimum estimator score for the role
 def required_score(role: str) -> int:
 	return ADMIN_MIN_PASSWORD_SCORE if role == "admin" else MIN_PASSWORD_SCORE
 
 
-# Return why the password is too easy to guess or None, and the words of the account count as guesses too
+# Return the reason a password is too weak or None
 def find_weakness(password: str, *account_texts: str, min_score: int = MIN_PASSWORD_SCORE) -> str | None:
 	words = [word for text in account_texts for word in WORD_SEPARATORS.split(text) if word]
 
-	# The estimator fails with an empty password and above its own limit, so those get a reason and not an error
+	# The estimator fails on empty or too long input so both get a reason
 	if not password:
 		return "Enter a password."
 	if len(password) > MAX_PASSWORD_LENGTH:
@@ -66,7 +66,7 @@ def find_weakness(password: str, *account_texts: str, min_score: int = MIN_PASSW
 	if result["score"] >= min_score:
 		return None
 
-	# The warning and the suggestions of the estimator tell the person what to change
+	# Warning and suggestions tell the person what to change
 	feedback = result["feedback"]
 	sentences = ["That password is too easy to guess."]
 	sentences += [_as_sentence(text) for text in [feedback["warning"], *feedback["suggestions"]] if text]
@@ -78,7 +78,7 @@ def hash_password(password: str) -> str:
 	return _hasher.hash(password)
 
 
-# A wrong password or a missing or malformed hash counts as a failed check
+# A wrong password or a broken hash counts as a failed check
 def verify_password(stored_hash: str | None, password: str) -> bool:
 	hash_to_check = _DUMMY_HASH if stored_hash is None else stored_hash
 	try:
@@ -90,6 +90,6 @@ def verify_password(stored_hash: str | None, password: str) -> bool:
 	return matches and stored_hash is not None
 
 
-# True when the hash was made with older settings and should be replaced
+# True when the hash uses older settings and needs replacing
 def needs_rehash(stored_hash: str) -> bool:
 	return _hasher.check_needs_rehash(stored_hash)

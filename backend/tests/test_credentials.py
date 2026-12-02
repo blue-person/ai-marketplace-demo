@@ -45,7 +45,7 @@ def test_the_update_checks_the_old_hash(monkeypatch):
 	assert params == ("new", 5, "old")
 
 
-# A good change cancels the recovery links, writes the event and replaces the sessions
+# A good change runs every side effect in one transaction
 def test_a_good_change_does_everything_in_the_same_transaction(monkeypatch):
 	calls = _use(monkeypatch, FakeTx())
 	credentials.change_password(5, "old", "new")

@@ -6,7 +6,7 @@ from flask import Flask, current_app
 from app import background
 
 
-# The function runs in another thread inside the app of the request and the caller gets the result later
+# The function runs in a thread with the app context and returns a future
 def test_run_later_runs_in_another_thread_with_the_app_context():
 	app = Flask("test")
 	seen = {}

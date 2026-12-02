@@ -30,7 +30,7 @@ def _with(base: dict, **changes) -> dict:
 	return {**base, **changes}
 
 
-# A recurring schedule has an interval in seconds and nothing of the conditional kind
+# A recurring schedule stores an interval in seconds
 def test_a_recurring_schedule_is_converted_to_seconds():
 	schedule = schedules.validate_schedule(RECURRING)
 	assert schedule["interval_seconds"] == 3600
@@ -45,7 +45,7 @@ def test_a_conditional_schedule_has_a_threshold_and_a_cooldown():
 	assert schedule["interval_seconds"] is None
 
 
-# The fields of the other kind are ignored so the row respects the checks of the table
+# Fields of the other kind are dropped to pass the table checks
 def test_the_fields_of_the_other_kind_are_ignored():
 	schedule = schedules.validate_schedule(
 		_with(RECURRING, threshold_usd="5.00", cooldown_every=1, cooldown_unit="days")
@@ -53,7 +53,7 @@ def test_the_fields_of_the_other_kind_are_ignored():
 	assert schedule["threshold_usd"] is None and schedule["cooldown_seconds"] is None
 
 
-# The units are minutes, hours and days and the limits are inclusive
+# The interval units accept the limits themselves
 @pytest.mark.parametrize(
 	("every", "unit", "seconds"),
 	[(5, "minutes", 300), (2, "hours", 7200), (30, "days", 2592000), (720, "hours", 2592000)],
@@ -62,7 +62,7 @@ def test_the_units_and_the_limits_of_the_interval_are_accepted(every, unit, seco
 	assert schedules.validate_schedule(_with(RECURRING, every=every, unit=unit))["interval_seconds"] == seconds
 
 
-# An interval that is not a whole number, has no known unit or is out of the limits is refused
+# An interval outside the rules gets a 400
 @pytest.mark.parametrize(
 	("every", "unit"),
 	[
@@ -104,7 +104,7 @@ def test_a_bad_threshold_is_refused(value):
 		schedules.validate_schedule(_with(CONDITIONAL, threshold_usd=value))
 
 
-# The agent, the kind and the prompt are required
+# The agent and the kind and the prompt are required
 @pytest.mark.parametrize(
 	"changes",
 	[
@@ -125,7 +125,7 @@ def test_the_agent_the_kind_and_the_prompt_are_required(changes):
 		schedules.validate_schedule(_with(RECURRING, **changes))
 
 
-# The key of an occurrence is a UUID that is the same for the same occurrence and different for another one
+# The occurrence key is a stable UUID per occurrence
 def test_the_key_of_an_occurrence_is_stable_and_different_for_each_occurrence():
 	key = schedules.occurrence_key(7, 1700000000)
 	assert key == schedules.occurrence_key(7, 1700000000)
@@ -144,12 +144,15 @@ def test_the_limits_match_the_checks_of_the_table():
 	assert f"consecutive_failures <= {schedules.MAX_FAILURES_IN_A_ROW}" in text
 
 
-# Calls that a launch makes, in order
+# Calls that a launch makes in order
 class Recorder:
 	def __init__(self):
 		self.calls = []
 
+	# Return a fake that records its call and returns the result
 	def add(self, name, result=None):
+
+		# Record the call then raise or return the result
 		def fake(*args, **kwargs):
 			self.calls.append((name, args))
 			if isinstance(result, Exception):
@@ -159,7 +162,7 @@ class Recorder:
 		return fake
 
 
-# Replace the claim, the execution and the saving with fakes and return the recorder of the calls
+# Fake the claim the run and the save and return the recorder
 def _fake_launch(monkeypatch, claim=CLAIM, run_result=({"id": 11, "status": "completed"}, True)):
 	recorder = Recorder()
 	monkeypatch.setattr(schedules, "_claim", recorder.add("claim", claim))
@@ -180,7 +183,7 @@ def test_a_schedule_that_is_not_due_does_nothing(monkeypatch):
 	assert _names(recorder) == ["claim"]
 
 
-# A launch runs the agent with the key of the occurrence and saves the outcome after the run
+# A launch runs the agent and saves the outcome
 def test_a_launch_runs_the_agent_with_the_key_of_the_occurrence(monkeypatch):
 	recorder = _fake_launch(monkeypatch)
 	assert schedules.launch(7, 99) == "completed"
@@ -197,7 +200,7 @@ def test_a_failed_execution_is_saved_with_its_id(monkeypatch):
 	assert dict(recorder.calls)["save"] == (7, 99, 4, "failed", 12)
 
 
-# A balance that is not enough is saved as a skipped launch without an execution
+# A short balance is saved as a skipped launch
 def test_a_balance_that_is_not_enough_is_saved_without_an_execution(monkeypatch):
 	recorder = _fake_launch(monkeypatch, run_result=NotEnoughBalanceError())
 	assert schedules.launch(7, 99) == "not_enough_balance"
@@ -211,7 +214,7 @@ def test_an_agent_that_is_not_available_is_saved_as_skipped(monkeypatch):
 	assert dict(recorder.calls)["save"] == (7, 99, 4, "agent_unavailable", None)
 
 
-# The labels explain the pause reason and the last outcome and are empty when there is none
+# Labels are added for the pause reason and the outcome
 def test_the_labels_of_a_schedule_are_added():
 	described = schedules._describe({"pause_reason": "failures", "last_outcome": "not_enough_balance"})
 	assert described["pause_label"] == schedules.PAUSE_LABELS["failures"]

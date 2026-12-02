@@ -23,7 +23,7 @@ class FakeTx:
 		return 1
 
 
-# Replace the transaction and the modules that the flow calls, and record the calls in order
+# Replace the transaction and the modules and record the calls
 def _use(monkeypatch, tx, issued="tok", consumed=7):
 	calls = []
 
@@ -45,20 +45,20 @@ def _use(monkeypatch, tx, issued="tok", consumed=7):
 	return calls
 
 
-# App with the public address, so the link can be built
+# App with a public address for building the link
 def _app():
 	app = Flask("test")
 	app.config["PUBLIC_URL"] = "https://site.test"
 	return app
 
 
-# The link keeps the token after the # so the browser does not send it to the server
+# The token goes in the fragment so the server never gets it
 def test_the_link_uses_a_fragment():
 	with _app().app_context():
 		assert recovery.link("abc") == "https://site.test/reset-password#abc"
 
 
-# A verified account that signs in gets the link and the request is written in the audit log
+# A verified account gets a link and an audit event
 def test_a_verified_account_gets_a_link(monkeypatch):
 	calls = _use(monkeypatch, FakeTx({**ACCOUNT, "email_verified_at": "2026-12-01"}))
 	with _app().app_context():
@@ -110,7 +110,7 @@ def test_find_account_refuses_an_invalid_link_and_an_ineligible_account(monkeypa
 	assert recovery.find_account("tok") is None
 
 
-# A good reset replaces the hash, cancels the other links, closes the sessions, clears the lock and writes the event
+# A good reset runs every change in one transaction
 def test_a_reset_does_everything_in_one_transaction(monkeypatch):
 	tx = FakeTx()
 	calls = _use(monkeypatch, tx)
@@ -144,7 +144,7 @@ def test_request_reset_hands_everything_to_the_background(monkeypatch):
 	assert seen == [(recovery._send_link, ("ana@marketplace.test",))]
 
 
-# Transaction of the lock notice that answers the lookup and the cooldown
+# Use the fake transaction for the lock notice tests
 def _lock_use(monkeypatch, account, allowed=True):
 	calls = _use(monkeypatch, FakeTx(account))
 	monkeypatch.setattr(
@@ -158,7 +158,7 @@ def _lock_use(monkeypatch, account, allowed=True):
 	return calls
 
 
-# The owner of a verified account gets one email with the minutes and a link without a token
+# The owner gets one warning with the minutes and no token
 def test_the_owner_is_warned_of_the_lock(monkeypatch):
 	calls = _lock_use(monkeypatch, {**ACCOUNT, "email_verified_at": "2026-12-01"})
 	with _app().app_context():
@@ -182,7 +182,7 @@ def test_the_minutes_of_the_warning_are_rounded_up(monkeypatch):
 	assert "locked for 31 minutes" in calls[2][3]
 
 
-# No warning for an unknown, unverified or ineligible account and nothing is written
+# Unknown or ineligible accounts get no warning and no record
 def test_no_warning_for_an_account_that_cannot_use_it(monkeypatch):
 	verified = {**ACCOUNT, "email_verified_at": "2026-12-01"}
 	for account in (
@@ -213,7 +213,7 @@ def test_warn_of_lock_hands_everything_to_the_background(monkeypatch):
 	assert seen == [(recovery._send_lock_notice, ("ana@marketplace.test", 1800))]
 
 
-# An account that waits for approval gets the link too, because its email is verified and it may have forgotten the password
+# A pending account with a verified email can reset too
 def test_a_pending_account_with_a_verified_email_gets_a_link(monkeypatch):
 	calls = _use(monkeypatch, FakeTx({**ACCOUNT, "status": "pending", "email_verified_at": "2026-12-01"}))
 	with _app().app_context():

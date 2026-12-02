@@ -6,7 +6,7 @@ import pytest
 from app import email_tokens
 
 
-# Transaction that records the statements and answers the reads with the rows it was given
+# Transaction that records statements and answers reads
 class FakeTx:
 	def __init__(self, recent=None, changed=1, owner=7):
 		self.recent = recent
@@ -43,7 +43,7 @@ def test_issue_stores_the_hash_and_returns_the_token():
 	assert stored[1:3] == (7, "verify_email")
 
 
-# The account row is locked before the cooldown is read, so simultaneous requests are served one at a time
+# The account row is locked before the cooldown check
 def test_issue_locks_the_account_before_the_cooldown_check():
 	tx = FakeTx()
 	email_tokens.issue(tx, 7, "reset_password")
@@ -84,7 +84,7 @@ def test_issue_refuses_an_unknown_purpose():
 	assert tx.queries == [] and tx.inserted == []
 
 
-# The statement that accepts a token checks the purpose, the use and the expiry in the same place
+# One statement checks the purpose and the unused and expiry rules
 def test_consume_checks_everything_in_one_update():
 	tx = FakeTx()
 	assert email_tokens.consume(tx, "abc", "verify_email") == 7
@@ -93,7 +93,7 @@ def test_consume_checks_everything_in_one_update():
 	assert params == (hashlib.sha256(b"abc").hexdigest(), "verify_email")
 
 
-# When the update changes no row the token is refused and the account is not read
+# An unmatched token is refused without reading the account
 def test_consume_returns_none_when_nothing_changed():
 	tx = FakeTx(changed=0)
 	assert email_tokens.consume(tx, "abc", "verify_email") is None
@@ -119,7 +119,7 @@ def test_a_notice_is_reserved_only_when_the_cooldown_allows_it():
 	assert email_tokens.COOLDOWN_SECONDS["verify_email"] == 60
 
 
-# Looking at a token does not spend it and uses the same conditions as spending it
+# Reading a token does not spend it and uses the same checks
 def test_peek_reads_with_the_conditions_of_consume(monkeypatch):
 	seen = []
 	monkeypatch.setattr(

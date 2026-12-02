@@ -39,7 +39,7 @@ def test_list_models_refuses_an_error_status(monkeypatch):
 		external_api.list_models()
 
 
-# A body that is not JSON or has another shape is a failure of the external API
+# A body with the wrong shape is an external API failure
 @pytest.mark.parametrize("body", [{"models": []}, {"data": [{"name": "x"}]}, {"data": 5}, [1, 2], None])
 def test_list_models_refuses_an_unexpected_shape(monkeypatch, body):
 	_answer(monkeypatch, FakeResponse(body=body))
@@ -64,7 +64,7 @@ def test_list_models_asks_for_the_models_path(monkeypatch):
 	assert asked == ["models"]
 
 
-# Answer the next post with the given response and keep the body that was sent
+# Answer the next post and keep the body that was sent
 def _answer_post(monkeypatch, response):
 	sent = []
 	monkeypatch.setattr(external_api, "url", lambda path: f"https://api.test/{path}")
@@ -72,7 +72,7 @@ def _answer_post(monkeypatch, response):
 	return sent
 
 
-# The model and the prompt travel as one user message and the text of the answer is returned
+# The prompt is sent as one user message and the text is returned
 def test_chat_completion_sends_the_prompt_and_returns_the_text(monkeypatch):
 	body = {"choices": [{"message": {"role": "assistant", "content": "Hello back"}}]}
 	sent = _answer_post(monkeypatch, FakeResponse(body=body))
@@ -89,7 +89,7 @@ def test_chat_completion_refuses_an_error_status(monkeypatch):
 		external_api.chat_completion("a/one", "Hello")
 
 
-# An answer with another shape or without text is a failure of the external API
+# An answer with the wrong shape or no text is an external API failure
 @pytest.mark.parametrize(
 	"body",
 	[

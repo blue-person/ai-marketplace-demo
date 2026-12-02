@@ -31,7 +31,7 @@ REJECTION_REASONS = {
 }
 
 
-# Read a text field of the request and refuse a value that is missing, empty or too long
+# Read a text field and refuse one that is missing or too long
 def _read_text(data: dict, key: str, label: str, max_length: int) -> str:
 	value = data.get(key)
 	if not isinstance(value, str) or not value.strip():
@@ -42,12 +42,12 @@ def _read_text(data: dict, key: str, label: str, max_length: int) -> str:
 	return text
 
 
-# True when the text is an http or https address with a host and without credentials
+# True when the text is an http or https address without credentials
 def is_valid_endpoint(endpoint: str) -> bool:
 	if any(char.isspace() for char in endpoint) or not endpoint.isprintable():
 		return False
 
-	# Reading the port raises an error when it is not a number or is out of range
+	# Reading the port raises an error when it is invalid
 	try:
 		parts = urlsplit(endpoint)
 		port_is_valid = parts.port != 0
@@ -56,7 +56,7 @@ def is_valid_endpoint(endpoint: str) -> bool:
 	return parts.scheme in ENDPOINT_SCHEMES and bool(parts.hostname) and "@" not in parts.netloc and port_is_valid
 
 
-# Check every field of a publication and return the clean values or stop with a 400
+# Check every field and return the clean values or stop with a 400
 def validate_submission(data: dict, allowed_models: list[str]) -> dict:
 	name = _read_text(data, "name", "name", MAX_NAME_LENGTH)
 	if not name.isprintable():
@@ -64,7 +64,7 @@ def validate_submission(data: dict, allowed_models: list[str]) -> dict:
 	description = _read_text(data, "description", "description", MAX_DESCRIPTION_LENGTH)
 	price = parse_usd(data.get("price_usd"), MAX_PRICE, "price")
 
-	# The type is checked first because a list cannot be looked up in a dictionary
+	# Check the type first because a list cannot be a dictionary key
 	category = data.get("category")
 	if not isinstance(category, str) or category not in CATEGORIES:
 		abort(400, description="The category is not valid.")
@@ -84,7 +84,7 @@ def validate_submission(data: dict, allowed_models: list[str]) -> dict:
 	}
 
 
-# Save a new agent as pending and its event in one transaction and repeat it after a deadlock
+# Save a pending agent and its event in one transaction
 @retry_on_deadlock
 def submit_agent(developer_id: int, agent: dict) -> int:
 	with transaction() as tx:
@@ -112,7 +112,7 @@ def submit_agent(developer_id: int, agent: dict) -> int:
 		return agent_id
 
 
-# Move a pending agent to its final status and record the event in one transaction
+# Set the final status of a pending agent in one transaction
 @retry_on_deadlock
 def _review(agent_id: int, reviewer_id: int, status: str, reason: str | None) -> bool:
 
@@ -126,7 +126,7 @@ def _review(agent_id: int, reviewer_id: int, status: str, reason: str | None) ->
 		if not changed:
 			return False
 
-		# The row is locked by the update, so the name and the developer are the ones that were reviewed
+		# The update locked the row so these values match the review
 		agent = tx.query("SELECT developer_id, name FROM agents WHERE id = %s", (agent_id,), one=True)
 		details = {"agent_id": agent_id, "name": agent["name"]}
 		if reason is not None:
@@ -140,7 +140,7 @@ def approve_agent(agent_id: int, reviewer_id: int) -> bool:
 	return _review(agent_id, reviewer_id, "approved", None)
 
 
-# Reject a pending agent with a reason of the list and return False when it is not pending
+# Reject a pending agent with a listed reason
 def reject_agent(agent_id: int, reviewer_id: int, reason: str) -> bool:
 	return _review(agent_id, reviewer_id, "rejected", reason)
 
@@ -150,7 +150,7 @@ def agent_exists(agent_id: int) -> bool:
 	return query("SELECT id FROM agents WHERE id = %s", (agent_id,), one=True) is not None
 
 
-# List the approved agents without the test endpoint and narrow them to one category when it is given
+# List approved agents without the test endpoint and filter by category
 def catalog(category: str | None = None) -> list[dict]:
 
 	# The condition is a fixed text and the category travels as a parameter
@@ -163,7 +163,7 @@ def catalog(category: str | None = None) -> list[dict]:
 	)
 
 
-# List the agents of one developer in every status with the label of the rejection reason
+# List the developer agents in every status with a reason label
 def own_agents(developer_id: int) -> list[dict]:
 	rows = query(
 		"SELECT id, name, description, price_usd, category, test_endpoint, model, status, rejection_reason, created_at "

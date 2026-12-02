@@ -13,7 +13,7 @@ class LastAdminError(Exception):
 	pass
 
 
-# List the accounts with the status action that the actor may offer for each one
+# List the accounts with the status action the actor may offer
 def list_accounts(actor: Actor) -> list[dict]:
 	rows = query("SELECT id, name, email, role, status, organization, country, created_at FROM accounts ORDER BY id")
 	locks = login_throttle.locks_of([row["email"] for row in rows])
@@ -22,7 +22,7 @@ def list_accounts(actor: Actor) -> list[dict]:
 		target = AccountTarget(row["id"], row["role"], row["status"], row["organization"], row["country"])
 		action = STATUS_ACTIONS.get(row["status"])
 
-		# Only the two active states can change and the policy decides who may change them
+		# Offer a status change only when the policy allows it
 		allowed = action is not None and can(actor, MANAGE_ACCOUNT_STATUS, target)
 		accounts.append(
 			{
@@ -40,13 +40,13 @@ def list_accounts(actor: Actor) -> list[dict]:
 	return accounts
 
 
-# Remove the lock of an account and return False when it was not locked
+# Remove the lock of an account and report whether one existed
 def unlock_account(account_id: int, admin_id: int) -> bool:
 	row = query("SELECT email FROM accounts WHERE id = %s", (account_id,), one=True)
 	return login_throttle.unlock(row["email"], account_id, admin_id)
 
 
-# Lock the active administrators by id so two that suspend each other are served one at a time
+# Lock the active admins so two suspensions cannot both pass
 def _keep_one_admin(tx, account_id: int) -> None:
 	admins = tx.query("SELECT id FROM accounts WHERE role = 'admin' AND status = 'active' ORDER BY id FOR UPDATE")
 	if account_id in {row["id"] for row in admins} and len(admins) <= 1:

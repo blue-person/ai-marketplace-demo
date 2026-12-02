@@ -48,7 +48,7 @@ SCHEDULE_COLUMNS = (
 	"s.last_execution_id, s.created_at"
 )
 
-# A recurring schedule moves to the next multiple of its interval that is still in the future
+# Move a recurring schedule past now in whole intervals
 ADVANCE_RECURRING = (
 	"UPDATE scheduled_executions SET next_run_at = next_run_at + "
 	"INTERVAL ((TIMESTAMPDIFF(SECOND, next_run_at, NOW()) DIV interval_seconds) + 1) * interval_seconds SECOND "
@@ -59,7 +59,7 @@ ADVANCE_CONDITIONAL = (
 )
 
 
-# Data that the launch needs after the claim and the moment of the occurrence that was claimed
+# Data the launch needs and the occurrence it claimed
 class Claim(NamedTuple):
 	account_id: int
 	agent_id: int
@@ -72,7 +72,7 @@ def _is_whole(value) -> bool:
 	return isinstance(value, int) and not isinstance(value, bool)
 
 
-# Read a number and a unit from the request and return the seconds they add up to
+# Read a number and a unit and return the seconds
 def _read_duration(data: dict, every_key: str, unit_key: str, label: str, minimum: int) -> int:
 	every, unit = data.get(every_key), data.get(unit_key)
 	if not _is_whole(every) or every < 1 or unit not in UNIT_SECONDS:
@@ -86,7 +86,7 @@ def _read_duration(data: dict, every_key: str, unit_key: str, label: str, minimu
 	return seconds
 
 
-# Check the fields of a new schedule and return the clean values or stop with a 400
+# Check the fields and return the clean values or stop with a 400
 def validate_schedule(data: dict) -> dict:
 	agent_id = data.get("agent_id")
 	if not _is_whole(agent_id) or agent_id < 1:
@@ -103,7 +103,7 @@ def validate_schedule(data: dict) -> dict:
 		"cooldown_seconds": None,
 	}
 
-	# Each kind reads only its own fields and the database requires the others to be empty
+	# Each kind reads its own fields and the database checks the rest
 	if kind == "recurring":
 		schedule["interval_seconds"] = _read_duration(data, "every", "unit", "interval", MIN_INTERVAL_SECONDS)
 	else:
@@ -114,16 +114,16 @@ def validate_schedule(data: dict) -> dict:
 	return schedule
 
 
-# Idempotency key of one occurrence so the same occurrence is never charged twice
+# Idempotency key of one occurrence so it is never charged twice
 def occurrence_key(schedule_id: int, occurrence: int) -> str:
 	return str(uuid.uuid5(SCHEDULE_NAMESPACE, f"{schedule_id}/{occurrence}"))
 
 
-# Save a schedule for an account after the limit of open schedules and the agent are checked
+# Save a schedule after checking the open limit and the agent
 @retry_on_deadlock
 def create(account_id: int, schedule: dict) -> int:
 
-	# The account is locked inside the transaction so two requests cannot pass the limit together
+	# Lock the account so two requests cannot pass the limit together
 	with transaction() as tx:
 		tx.query("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
 		open_schedules = tx.query(
@@ -139,7 +139,7 @@ def create(account_id: int, schedule: dict) -> int:
 		):
 			abort(404, description="The agent was not found.")
 
-		# A recurring schedule waits one interval and a conditional one checks its balance at once
+		# A recurring schedule waits one interval and a conditional one checks now
 		first_delay = schedule["interval_seconds"] or 0
 		schedule_id = tx.insert(
 			"INSERT INTO scheduled_executions (account_id, agent_id, kind, prompt, interval_seconds, threshold_usd, "
@@ -166,7 +166,7 @@ def create(account_id: int, schedule: dict) -> int:
 		return schedule_id
 
 
-# Change the status of a schedule with one update that checks the current status and record the event
+# Change the status in one update and record the event
 def _change_status(schedule_id: int, actor_id: int, action: str, update_sql: str, params: tuple) -> bool:
 	with transaction() as tx:
 		if not tx.execute(update_sql, params):
@@ -176,7 +176,7 @@ def _change_status(schedule_id: int, actor_id: int, action: str, update_sql: str
 		return True
 
 
-# Pause an active schedule and say who paused it and return False when it is not active
+# Pause an active schedule and record who paused it
 @retry_on_deadlock
 def pause(schedule_id: int, actor_id: int, reason: str) -> bool:
 	return _change_status(
@@ -188,7 +188,7 @@ def pause(schedule_id: int, actor_id: int, reason: str) -> bool:
 	)
 
 
-# Resume a paused schedule that one of the reasons allows and wait a full period before the next launch
+# Resume an allowed pause and wait one period before the next launch
 @retry_on_deadlock
 def resume(schedule_id: int, actor_id: int, reasons: tuple) -> bool:
 	placeholders = ", ".join(["%s"] * len(reasons))
@@ -203,7 +203,7 @@ def resume(schedule_id: int, actor_id: int, reasons: tuple) -> bool:
 	)
 
 
-# Cancel an active or paused schedule for good and return False when it was already cancelled
+# Cancel an active or paused schedule for good
 @retry_on_deadlock
 def cancel(schedule_id: int, actor_id: int) -> bool:
 	return _change_status(
@@ -216,7 +216,7 @@ def cancel(schedule_id: int, actor_id: int) -> bool:
 	)
 
 
-# List the ids of the schedules that are due now and have what they need to launch
+# List due schedules whose account is active and ready
 def due_ids() -> list[int]:
 	rows = query(
 		"SELECT s.id FROM scheduled_executions s JOIN accounts a ON a.id = s.account_id "
@@ -227,14 +227,14 @@ def due_ids() -> list[int]:
 	return [row["id"] for row in rows]
 
 
-# Check that the schedule is due and move it to its next time in one transaction or return None
+# Claim a due schedule and move it to its next time
 @retry_on_deadlock
 def _claim(schedule_id: int) -> Claim | None:
 	owner = query("SELECT account_id FROM scheduled_executions WHERE id = %s", (schedule_id,), one=True)
 	if owner is None:
 		return None
 
-	# The account is locked before the schedule in every flow so two transactions cannot deadlock
+	# Lock the account before the schedule in every flow to avoid deadlocks
 	with transaction() as tx:
 		account = tx.query(
 			"SELECT status, balance FROM accounts WHERE id = %s FOR UPDATE", (owner["account_id"],), one=True
@@ -246,7 +246,7 @@ def _claim(schedule_id: int) -> Claim | None:
 			one=True,
 		)
 
-		# The second request that waited for the lock finds the schedule already moved and is not due
+		# A second claim finds the schedule already moved and not due
 		if not schedule["is_due"] or account["status"] != "active":
 			return None
 		if schedule["kind"] == "conditional" and account["balance"] <= schedule["threshold_usd"]:
@@ -255,7 +255,7 @@ def _claim(schedule_id: int) -> Claim | None:
 		return Claim(schedule["account_id"], schedule["agent_id"], schedule["prompt"], schedule["occurrence"])
 
 
-# Save the result of a launch and pause the schedule after too many failures in a row
+# Save the launch result and pause after too many failures
 @retry_on_deadlock
 def _save_result(schedule_id: int, dispatcher_id: int, account_id: int, outcome: str, execution_id: int | None) -> None:
 	with transaction() as tx:
@@ -270,7 +270,7 @@ def _save_result(schedule_id: int, dispatcher_id: int, account_id: int, outcome:
 		else:
 			audit.record(tx, "schedule_launch_failed", "failure", dispatcher_id, account_id, details=details)
 
-		# A schedule that the owner paused meanwhile is left as it is
+		# A pause made in the meantime by the owner or an admin stays
 		paused = tx.execute(
 			"UPDATE scheduled_executions SET status = 'paused', pause_reason = 'failures' "
 			"WHERE id = %s AND status = 'active' AND consecutive_failures >= %s",
@@ -282,14 +282,14 @@ def _save_result(schedule_id: int, dispatcher_id: int, account_id: int, outcome:
 			)
 
 
-# Run the agent of a schedule that is due and return what happened or None when it is not due
+# Run the agent of a due schedule and return the outcome
 def launch(schedule_id: int, dispatcher_id: int) -> str | None:
 	claim = _claim(schedule_id)
 	if claim is None:
 		return None
 	key = occurrence_key(schedule_id, claim.occurrence)
 
-	# The claim is already saved, so the model is called outside of every transaction
+	# The claim is saved so the model call runs outside transactions
 	execution_id = None
 	try:
 		execution, _created = executions.run_execution(claim.account_id, claim.agent_id, key, claim.prompt)
@@ -303,14 +303,14 @@ def launch(schedule_id: int, dispatcher_id: int) -> str | None:
 	return outcome
 
 
-# Add the labels of the pause reason and of the last outcome to a schedule
+# Add the pause and outcome labels to a schedule
 def _describe(schedule: dict) -> dict:
 	schedule["pause_label"] = PAUSE_LABELS.get(schedule["pause_reason"])
 	schedule["outcome_label"] = OUTCOME_LABELS.get(schedule["last_outcome"])
 	return schedule
 
 
-# List the schedules of one account with their prompt, newest first
+# List the schedules of one account newest first
 def own_schedules(account_id: int) -> list[dict]:
 	rows = query(
 		f"SELECT {SCHEDULE_COLUMNS}, s.prompt FROM scheduled_executions s JOIN agents a ON a.id = s.agent_id "
@@ -320,7 +320,7 @@ def own_schedules(account_id: int) -> list[dict]:
 	return [_describe(row) for row in rows]
 
 
-# List the latest schedules of everybody without the prompt for the administrators
+# List the latest schedules for administrators without prompts
 def all_schedules() -> list[dict]:
 	rows = query(
 		f"SELECT {SCHEDULE_COLUMNS}, u.email AS user_email FROM scheduled_executions s "

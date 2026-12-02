@@ -50,19 +50,22 @@ class NoticeTx:
 		self.account = account
 		self.recent = recent
 
+	# Return the cooldown row or the account row
 	def query(self, sql, params=(), one=False):
 		if "FROM email_tokens" in sql:
 			return self.recent
 		return self.account
 
+	# Pretend the insert succeeds
 	def insert(self, sql, params=()):
 		return 1
 
 
-# Use the fake transaction and record the audit events and the emails
+# Replace the transaction and collect the events and emails
 def _use_notice(monkeypatch, tx):
 	events, sent = [], []
 
+	# Yield the fake transaction in place of the real one
 	@contextmanager
 	def fake_transaction():
 		yield tx
@@ -73,7 +76,7 @@ def _use_notice(monkeypatch, tx):
 	return events, sent
 
 
-# App with the public address and the contact of the owner, so the text of the notice can be built
+# App with the public address and the security contact
 def _app():
 	app = Flask("test")
 	app.config.update(PUBLIC_URL="https://site.test", SECURITY_CONTACT_EMAIL="security@site.test")
@@ -89,7 +92,7 @@ def test_the_owner_of_an_address_gets_a_notice(monkeypatch):
 	assert sent[0][:2] == ("ana@marketplace.test", "You already have an account")
 
 
-# The notice says that the account exists, links the page of the recovery and tells whom to report to
+# The notice links the recovery page and the report contact
 def test_the_notice_text_is_clear_and_has_the_two_ways_out(monkeypatch):
 	_, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}))
 	with _app().app_context():
@@ -116,28 +119,32 @@ def test_no_notice_without_an_account(monkeypatch):
 	assert events == [] and sent == []
 
 
-# Transaction for the approval that answers the lock of the rows and the update of the status
+# Fake transaction that answers the locked row and updates
 class ApprovalTx:
 	def __init__(self, status="pending", updated=1):
 		self.status = status
 		self.updated = updated
 		self.executed = []
 
+	# Return the locked account row
 	def query(self, sql, params=(), one=False):
 		return [{"id": 7, "name": "Ana", "email": "ana@marketplace.test", "status": self.status}]
 
+	# Record the statement and return the changed count
 	def execute(self, sql, params=()):
 		self.executed.append(sql)
 		return self.updated
 
+	# Pretend the insert succeeds
 	def insert(self, sql, params=()):
 		return 1
 
 
-# Run the approval of account 7 with the fake transaction and collect the audit events and the emails
+# Approve account 7 with a fake transaction and collect events and emails
 def _approve_with(monkeypatch, tx):
 	events, sent = [], []
 
+	# Yield the fake transaction in place of the real one
 	@contextmanager
 	def fake_transaction():
 		yield tx
@@ -158,7 +165,7 @@ def test_the_approval_checks_the_email_in_the_update(monkeypatch):
 	assert events[0] == "registration_approved" and len(sent) == 1
 
 
-# A pending account whose email is not verified is refused and nothing else happens
+# An unverified email is refused and nothing else happens
 def test_an_unverified_account_is_not_approved(monkeypatch):
 	tx = ApprovalTx(updated=0)
 	outcome, events, sent = _approve_with(monkeypatch, tx)
@@ -198,7 +205,7 @@ def test_the_panel_list_tells_whether_the_email_is_verified(monkeypatch):
 	assert all(isinstance(row["email_verified"], bool) for row in listed)
 
 
-# A pending account gets the notice once an hour and the attempt is written in the audit log
+# Fake the notice helpers and return the events and emails
 def _pending_use(monkeypatch, account, allowed=True):
 	events, sent = _use_notice(monkeypatch, NoticeTx(account))
 	monkeypatch.setattr(registration.email_tokens, "claim_notice", lambda _tx, account_id, purpose: allowed)
@@ -207,7 +214,7 @@ def _pending_use(monkeypatch, account, allowed=True):
 	return events, sent
 
 
-# The email of a pending account with a verified email says that only the approval is left
+# A verified pending account is told only the approval is left
 def test_the_pending_notice_of_a_verified_account(monkeypatch):
 	events, sent = _pending_use(
 		monkeypatch, {"id": 7, "name": "Ana", "status": "pending", "email_verified_at": "2026-12-01"}
@@ -221,7 +228,7 @@ def test_the_pending_notice_of_a_verified_account(monkeypatch):
 	assert "robot" not in body.lower() and "verify" not in body.lower().replace("verified", "")
 
 
-# The email of a pending account with an unverified email asks for the verification first
+# An unverified pending account is asked to verify first
 def test_the_pending_notice_of_an_unverified_account(monkeypatch):
 	_, sent = _pending_use(monkeypatch, {"id": 7, "name": "Ana", "status": "pending", "email_verified_at": None})
 	with _app().app_context():
@@ -229,7 +236,7 @@ def test_the_pending_notice_of_an_unverified_account(monkeypatch):
 	assert "not verified yet" in sent[0][2] and "https://site.test/verify" in sent[0][2]
 
 
-# Nothing is sent for an account that is not pending, that does not exist or that was told within the hour
+# No notice goes to an unknown or inactive or recently notified account
 def test_no_pending_notice_when_it_does_not_apply(monkeypatch):
 	for account, allowed in (
 		(None, True),

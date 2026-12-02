@@ -10,7 +10,7 @@ from app.rbac import Actor
 from app.routes_auth import bp
 
 
-# App with only the auth routes and no database, enough for the routes that do not read it
+# App with the auth routes only and no database
 def _client():
 	app = Flask("test")
 	app.secret_key = "test"
@@ -18,7 +18,7 @@ def _client():
 	return app.test_client()
 
 
-# A form is not read as data, so the type of account that it carries is never seen
+# A form body is refused before the role in it is read
 def test_the_register_route_does_not_read_a_form():
 	client = _client()
 	client.application.config["CASE"] = {"roles": {"company": {"public_registration": True}}}
@@ -27,7 +27,7 @@ def test_the_register_route_does_not_read_a_form():
 	assert "account type" in response.get_data(as_text=True)
 
 
-# Sign up with the first role of the case and the data that the tests choose
+# Post a valid sign up request with the given changes
 def _register(**changes):
 	client = _client()
 	client.application.config["CASE"] = {"roles": {"company": {"public_registration": True, "requires_approval": True}}}
@@ -40,35 +40,35 @@ def _register(**changes):
 	return client.post("/api/auth/register", json={**body, **changes})
 
 
-# A password that follows a known pattern is refused with the reason before anything is saved
+# A predictable password is refused with a reason before saving
 def test_the_register_route_refuses_a_guessable_password():
 	response = _register(password="Qwerty123456789!")
 	assert response.status_code == 400
 	assert "too easy to guess" in response.get_data(as_text=True)
 
 
-# The name of the person counts, so a password made of it is refused
+# A password made of the name is refused as easy to guess
 def test_the_register_route_refuses_a_password_made_of_the_name():
 	response = _register(name="Quokka Smith", password="Quokka2026!Quokka2026!")
 	assert response.status_code == 400
 	assert "too easy to guess" in response.get_data(as_text=True)
 
 
-# The email of the person counts too, so a password made of its words is refused
+# A password made of the email words is refused as easy to guess
 def test_the_register_route_refuses_a_password_made_of_the_email():
 	response = _register(email="quokka.smith@marketplace.test", password="Quokka2026!Quokka2026!")
 	assert response.status_code == 400
 	assert "too easy to guess" in response.get_data(as_text=True)
 
 
-# A password above the maximum gets the rules and never reaches the estimator, which fails above 72 characters
+# A password over the maximum length gets the rules before the estimator
 def test_the_register_route_checks_the_length_before_the_estimator():
 	response = _register(password="Violin7Harbor!Quartz42" * 4)
 	assert response.status_code == 400
 	assert auth.PASSWORD_RULES in response.get_data(as_text=True)
 
 
-# A link or an image on another page cannot sign the user out with a GET
+# A GET request cannot sign the user out
 def test_logout_refuses_a_get_request():
 	assert _client().get("/api/auth/logout").status_code == 405
 
@@ -94,7 +94,7 @@ ACCOUNT = {
 }
 
 
-# Replace the database, the hash and the counter and return the list of calls and the client
+# Fake the database and the counters and return the calls and client
 def _login_client(monkeypatch, account=ACCOUNT, seconds_left=None, password_ok=True, lock=None):
 	lock = lock or {}
 	calls = []
@@ -121,7 +121,7 @@ def _credentials(email=STORED_EMAIL, password="x"):
 	return {"email": email, "password": password}
 
 
-# A locked email gets a 429 with the minutes and the header and the password is not checked
+# A locked email gets a 429 and the password is never checked
 def test_a_locked_email_gets_a_429_and_the_password_is_not_checked(monkeypatch):
 	calls, client = _login_client(monkeypatch, seconds_left=1500)
 	response = client.post("/api/auth/login", json=_credentials())
@@ -140,7 +140,7 @@ def test_the_minutes_are_rounded_up(monkeypatch, seconds, text):
 	assert client.post("/api/auth/login", json=_credentials()).get_json()["error"].endswith(text)
 
 
-# A locked email that does not exist gets the same answer as one that does
+# An unknown email gets the same lock answer as a known one
 def test_an_email_without_account_gets_the_same_lock_answer(monkeypatch):
 	_, client = _login_client(monkeypatch, account=None, seconds_left=900)
 	response = client.post("/api/auth/login", json=_credentials("nobody@x.test"))
@@ -156,7 +156,7 @@ def test_the_attempt_is_counted_before_the_password_is_checked(monkeypatch):
 	assert names.index("reserve") < names.index("verify")
 
 
-# The counter uses the email stored in the account and not the spelling that was typed
+# The counter uses the stored email and not the typed spelling
 def test_the_counter_uses_the_stored_email(monkeypatch):
 	calls, client = _login_client(monkeypatch)
 	client.post("/api/auth/login", json=_credentials("dév1@marketplace.test"))
@@ -164,7 +164,7 @@ def test_the_counter_uses_the_stored_email(monkeypatch):
 	assert ("clear", STORED_EMAIL) in calls
 
 
-# An email without account is counted with the typed text and without an account id
+# An unknown email is counted with the typed text
 def test_an_email_without_account_is_counted_with_the_typed_text(monkeypatch):
 	calls, client = _login_client(monkeypatch, account=None)
 	client.post("/api/auth/login", json=_credentials("Nobody@x.test"))
@@ -181,7 +181,7 @@ def test_a_wrong_password_gets_the_generic_answer_and_keeps_the_count(monkeypatc
 	assert "start" not in [name for name, *_ in calls]
 
 
-# A good password clears the counter and starts a session of the server with its token in the cookie
+# A good password clears the counter and starts a server session
 def test_a_good_login_clears_the_counter_and_starts_a_server_session(monkeypatch):
 	calls, client = _login_client(monkeypatch)
 	response = client.post("/api/auth/login", json=_credentials())
@@ -193,7 +193,7 @@ def test_a_good_login_clears_the_counter_and_starts_a_server_session(monkeypatch
 		assert "account_id" not in stored
 
 
-# A good password of an account that cannot sign in keeps the count and starts nothing
+# An account that cannot sign in keeps its count and starts nothing
 def test_a_good_password_of_a_pending_account_keeps_the_count(monkeypatch):
 	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"})
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
@@ -201,7 +201,7 @@ def test_a_good_password_of_a_pending_account_keeps_the_count(monkeypatch):
 	assert "start" not in [name for name, *_ in calls]
 
 
-# A password that is too long counts as a failed attempt and is not hashed
+# A long password counts as a failure and is never verified
 def test_a_password_that_is_too_long_counts_as_a_failure(monkeypatch):
 	calls, client = _login_client(monkeypatch)
 	assert client.post("/api/auth/login", json=_credentials(password="x" * 65)).status_code == 401
@@ -229,7 +229,7 @@ def test_the_logout_closes_the_session_in_the_server(monkeypatch):
 	assert ended == ["tok"]
 
 
-# A failed attempt that closed the lock writes the event of the lock after the failure
+# The lock event is written after the failed attempt
 def test_a_failed_tenth_attempt_writes_the_event_of_the_lock(monkeypatch):
 	calls, client = _login_client(monkeypatch, password_ok=False, lock={"closed_level": 1, "closed_seconds": 1800})
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
@@ -237,17 +237,18 @@ def test_a_failed_tenth_attempt_writes_the_event_of_the_lock(monkeypatch):
 	assert events == ["authn_login_fail", "authn_account_locked"]
 
 
-# A good tenth attempt removes the lock so no event of a lock is written
+# A good tenth attempt writes no lock event
 def test_a_good_tenth_attempt_writes_no_event_of_a_lock(monkeypatch):
 	calls, client = _login_client(monkeypatch, lock={"closed_level": 1, "closed_seconds": 1800})
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 200
 	assert "authn_account_locked" not in [name for kind, name in (c for c in calls if c[0] == "audit")]
 
 
-# Replace the database and the emails of the sign up and record what was sent
+# Fake the sign up database and record the emails sent
 def _fake_signup(monkeypatch, duplicate):
 	calls = {"links": [], "notices": []}
 
+	# Pretend the insert fails when the email is taken
 	def create(values, details):
 		if duplicate:
 			raise auth.DuplicateError
@@ -259,7 +260,7 @@ def _fake_signup(monkeypatch, duplicate):
 	return calls
 
 
-# A new email and one that is already registered get the same status and the same body
+# A new and a known email get the same answer
 def test_the_sign_up_answers_the_same_for_a_new_and_a_registered_email(monkeypatch):
 	new_calls = _fake_signup(monkeypatch, duplicate=False)
 	new = _register()
@@ -271,12 +272,12 @@ def test_the_sign_up_answers_the_same_for_a_new_and_a_registered_email(monkeypat
 	assert known_calls["links"] == [] and known_calls["notices"] == ["test.person@marketplace.test"]
 
 
-# Constants of the password change
+# Constants
 USER = {"id": 5, "name": "Dev", "email": STORED_EMAIL, "role": "developer", "status": "active"}
 NEW_PASSWORD = "Violin7Harbor!Quartz42"
 
 
-# Replace the session, the counter, the checks and the writes and return the list of calls and the client
+# Fake the account and its writes and return the calls with a client
 def _change_client(monkeypatch, user=USER, seconds_left=None, password_ok=True, new_session="new-token", lock=None):
 	calls = []
 	monkeypatch.setattr(security, "current_user", lambda: user)
@@ -310,7 +311,7 @@ def _change(client, current="Old-password-1!", new=NEW_PASSWORD):
 	return client.post("/api/auth/change-password", json={"current_password": current, "new_password": new})
 
 
-# A good change replaces the hash, forgets the failures, rotates the session and sends the notice
+# A good change replaces the hash and the session and sends a notice
 def test_a_good_change_replaces_the_hash_and_the_session(monkeypatch):
 	calls, client = _change_client(monkeypatch)
 	response = _change(client)
@@ -330,7 +331,7 @@ def test_the_attempt_is_counted_before_the_current_password_is_checked(monkeypat
 	assert names.index("reserve") < names.index("verify") < names.index("change")
 
 
-# A locked account gets the 429 of the sign in and nothing is checked or changed
+# A locked account gets a 429 and nothing is changed
 def test_a_locked_account_cannot_change_the_password(monkeypatch):
 	calls, client = _change_client(monkeypatch, seconds_left=900)
 	response = _change(client)
@@ -339,7 +340,7 @@ def test_a_locked_account_cannot_change_the_password(monkeypatch):
 	assert [name for name, *_ in calls] == ["reserve"]
 
 
-# A wrong current password is refused with a 403 and not with the 401 that ends the session of the interface
+# A wrong current password gets a 403 so the session stays open
 def test_a_wrong_current_password_is_refused_and_recorded(monkeypatch):
 	calls, client = _change_client(monkeypatch, password_ok=False, lock={"closed_level": 1, "closed_seconds": 1800})
 	response = _change(client)
@@ -350,7 +351,7 @@ def test_a_wrong_current_password_is_refused_and_recorded(monkeypatch):
 	assert "change" not in names and "clear" not in names and "mail" not in names
 
 
-# A current password that is too long counts as a failure and is not hashed
+# A long current password counts as a failure
 def test_a_current_password_that_is_too_long_counts_as_a_failure(monkeypatch):
 	calls, client = _change_client(monkeypatch)
 	assert _change(client, current="x" * 65).status_code == 403
@@ -358,7 +359,7 @@ def test_a_current_password_that_is_too_long_counts_as_a_failure(monkeypatch):
 	assert "reserve" in names and "verify" not in names and "change" not in names
 
 
-# A new password that breaks the rules is refused before the counter is touched
+# A weak new password is refused before the counter moves
 @pytest.mark.parametrize("new", ["short", "alllowercasepassword!!", "Qwerty123456789!"])
 def test_a_weak_new_password_is_refused_before_the_counter(monkeypatch, new):
 	calls, client = _change_client(monkeypatch)
@@ -391,7 +392,7 @@ def test_the_robot_cannot_change_a_password(monkeypatch):
 	assert _change(client).status_code == 403
 
 
-# When another change won the race the answer is a 409 and nothing else happens
+# A change that loses the race gets a 409
 def test_a_lost_race_gets_a_409_and_changes_nothing_else(monkeypatch):
 	calls, client = _change_client(monkeypatch, new_session=None)
 	assert _change(client).status_code == 409
@@ -403,7 +404,7 @@ def test_a_lost_race_gets_a_409_and_changes_nothing_else(monkeypatch):
 RESET_ACCOUNT = {"id": 5, "name": "Dev", "email": STORED_EMAIL, "role": "developer", "status": "active"}
 
 
-# Replace the recovery module and the email and return the list of calls and the client
+# Fake the recovery module and the email and return the calls and client
 def _recovery_client(monkeypatch, account=RESET_ACCOUNT, reset_result="same"):
 	calls = []
 	monkeypatch.setattr(auth.recovery, "request_reset", lambda email: calls.append(("request", email)))
@@ -431,14 +432,14 @@ def test_the_forgot_route_answers_the_same_for_every_email(monkeypatch):
 	assert [name for name, *_ in calls] == ["request", "request"]
 
 
-# An email that is not an email gets a 400 and asks for nothing
+# A text that is not an email gets a 400 and no request
 def test_the_forgot_route_refuses_a_text_that_is_not_an_email(monkeypatch):
 	calls, client = _recovery_client(monkeypatch)
 	assert client.post("/api/auth/forgot-password", json={"email": "not an email"}).status_code == 400
 	assert calls == []
 
 
-# A good link and a good password reset the password, tell the owner and start no session
+# A reset sends a notice and starts no session
 def test_a_reset_replaces_the_password_and_starts_no_session(monkeypatch):
 	calls, client = _recovery_client(monkeypatch)
 	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
@@ -449,7 +450,7 @@ def test_a_reset_replaces_the_password_and_starts_no_session(monkeypatch):
 		assert "sid" not in stored
 
 
-# A link that is not valid gets the same 400 for a missing, a long and an unknown token and no password is read
+# Missing or long or unknown links get the same 400 and no password check
 @pytest.mark.parametrize("token", ["", "x" * 101, "unknown"])
 def test_an_invalid_link_is_refused(monkeypatch, token):
 	calls, client = _recovery_client(monkeypatch, account=None)
@@ -467,7 +468,7 @@ def test_a_refused_password_leaves_the_link_alive(monkeypatch, new):
 	assert "reset" not in [name for name, *_ in calls]
 
 
-# The words of the account and the score of an administrator apply to the new password
+# The account words and the admin score apply to a reset
 def test_the_rules_of_the_account_apply(monkeypatch):
 	seen = []
 	monkeypatch.setattr(
@@ -480,7 +481,7 @@ def test_the_rules_of_the_account_apply(monkeypatch):
 	assert seen == [(("Dev", STORED_EMAIL), 4)]
 
 
-# A link spent by another request while this one ran is refused and no email goes out
+# A link spent by a parallel request is refused without a notice
 def test_a_link_spent_in_the_meantime_is_refused(monkeypatch):
 	calls, client = _recovery_client(monkeypatch, reset_result="spent")
 	assert (
@@ -489,7 +490,7 @@ def test_a_link_spent_in_the_meantime_is_refused(monkeypatch):
 	assert "mail" not in [name for name, *_ in calls]
 
 
-# A token that is too long is refused before the database is asked about it
+# A long token is refused before the database is read
 def test_a_long_token_does_not_reach_the_database(monkeypatch):
 	calls, client = _recovery_client(monkeypatch)
 	assert (
@@ -499,14 +500,14 @@ def test_a_long_token_does_not_reach_the_database(monkeypatch):
 	assert calls == []
 
 
-# The failed attempt that closes the lock warns the owner with the email and the seconds of the lock
+# The attempt that closes a lock warns the owner
 def test_the_attempt_that_closes_the_lock_warns_the_owner(monkeypatch):
 	calls, client = _login_client(monkeypatch, password_ok=False, lock={"closed_level": 2, "closed_seconds": 3600})
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
 	assert ("warn", STORED_EMAIL, 3600) in calls
 
 
-# An email without an account also reaches the warning, which decides in the background, so the answer is the same
+# An unknown email also reaches the warning in the background
 def test_an_email_without_an_account_reaches_the_warning_too(monkeypatch):
 	calls, client = _login_client(monkeypatch, account=None, lock={"closed_level": 1, "closed_seconds": 1800})
 	response = client.post("/api/auth/login", json=_credentials("nobody@marketplace.test"))
@@ -514,7 +515,7 @@ def test_an_email_without_an_account_reaches_the_warning_too(monkeypatch):
 	assert ("warn", "nobody@marketplace.test", 1800) in calls
 
 
-# No warning for a failure that closes no lock, for a locked answer or for a good password
+# No warning unless an attempt closes a lock
 def test_no_warning_unless_the_attempt_closes_a_lock(monkeypatch):
 	calls, client = _login_client(monkeypatch, password_ok=False)
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
@@ -534,7 +535,7 @@ def test_a_password_change_that_closes_the_lock_warns_the_owner(monkeypatch):
 	assert ("warn", STORED_EMAIL, 1800) in calls
 
 
-# The answer of the sign up has a title and a text that claim nothing about the account
+# The sign up answer reveals nothing about the account
 def test_the_sign_up_answer_has_a_title_and_claims_nothing_about_the_account(monkeypatch):
 	_fake_signup(monkeypatch, duplicate=False)
 	body = _register().get_json()
@@ -552,7 +553,7 @@ def test_the_verification_email_of_a_new_account_gets_its_status(monkeypatch):
 	assert calls["links"][0][3] == "pending"
 
 
-# A person with the right password and a pending account gets the email and the same answer as any failure
+# A pending account with the right password gets the email
 def test_a_pending_account_with_the_right_password_gets_the_email(monkeypatch):
 	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"})
 	response = client.post("/api/auth/login", json=_credentials())
@@ -561,7 +562,7 @@ def test_a_pending_account_with_the_right_password_gets_the_email(monkeypatch):
 	assert ("pending", STORED_EMAIL) in calls
 
 
-# A wrong password, an unknown email and an active account send nothing
+# Wrong passwords and active accounts send no pending email
 def test_no_pending_email_without_the_right_password_or_for_an_active_account(monkeypatch):
 	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"}, password_ok=False)
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
@@ -574,7 +575,7 @@ def test_no_pending_email_without_the_right_password_or_for_an_active_account(mo
 	assert "pending" not in [name for name, *_ in calls]
 
 
-# Every failure of the sign in says the same, whatever the reason and the state of the account
+# Every sign in failure gives the same answer
 def test_every_failure_of_the_sign_in_says_the_same(monkeypatch):
 	answers = set()
 	for account, password_ok in (
@@ -591,7 +592,7 @@ def test_every_failure_of_the_sign_in_says_the_same(monkeypatch):
 	assert "could not sign you in" in answers.pop().decode()
 
 
-# A sign in closes the session that the browser held before, so it does not stay valid in the server
+# A sign in ends the session the browser held before
 def test_a_sign_in_closes_the_session_of_before(monkeypatch):
 	calls, client = _login_client(monkeypatch)
 	monkeypatch.setattr(auth.sessions, "end", lambda token: calls.append(("end", token)))

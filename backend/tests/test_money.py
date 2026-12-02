@@ -35,7 +35,7 @@ def test_refuses_amounts_outside_the_rule_with_a_400(value):
 		parse_usd(value, MAX)
 
 
-# The maximum and the label come from the caller so a price has its own limit and its own message
+# The caller sets the maximum and the label of the message
 def test_the_maximum_and_the_label_come_from_the_caller():
 	with pytest.raises(BadRequest) as error:
 		parse_usd("1000.01", Decimal("1000.00"), "price")
@@ -50,7 +50,7 @@ def test_a_text_that_is_not_a_number_names_the_label():
 	assert error.value.description == "The price is not a valid number."
 
 
-# The two shares add up to the exact price for every price of 0.01 to 1000.00 with no rounding
+# The two shares add up exactly to every price in cents
 def test_the_shares_add_up_to_the_price_for_every_cent():
 	for cents in range(1, 100001):
 		price = Decimal(cents) / 100
@@ -62,7 +62,7 @@ def test_the_shares_add_up_to_the_price_for_every_cent():
 		assert platform_fee.as_tuple().exponent >= -4
 
 
-# The shares are Decimal values and a price of one cent keeps fractions of a cent
+# The shares are Decimal values and keep fractions of a cent
 def test_the_shares_are_decimals_and_keep_fractions_of_a_cent():
 	developer_share, platform_fee = split_revenue(Decimal("0.01"))
 	assert (developer_share, platform_fee) == (Decimal("0.0080"), Decimal("0.0020"))

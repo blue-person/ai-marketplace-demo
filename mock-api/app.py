@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from flask import Flask, jsonify, request
 
-# Flask app singleton
+# Flask app that simulates the external API
 app = Flask(__name__)
 
 # Constants
@@ -77,7 +77,7 @@ def chat():
 	if model == "simulated/slow-1":
 		time.sleep(5)
 
-	# Echo the last message cut to 200 characters
+	# Take the content of the last message
 	last = str(messages[-1].get("content", "")) if isinstance(messages[-1], dict) else ""
 
 	# Join the text of every message to estimate the input size

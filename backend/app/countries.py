@@ -11,6 +11,6 @@ def country_choices() -> list[dict]:
 	return sorted(choices, key=lambda choice: choice["name"])
 
 
-# True when the text is exactly the two letter ISO code of a country
+# True when the text is a two letter ISO country code
 def is_valid_country(code: str) -> bool:
 	return code in COUNTRY_CODES

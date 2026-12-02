@@ -3,17 +3,17 @@ import logging
 from concurrent.futures import Future, ThreadPoolExecutor
 from flask import current_app
 
-# Log singleton
+# Logger of the background tasks
 log = logging.getLogger(__name__)
 
 # Constants
 WORKER_THREADS = 2
 
-# Threads that do the work that no answer waits for
+# Threads for work that no response waits for
 workers = ThreadPoolExecutor(max_workers=WORKER_THREADS, thread_name_prefix="background")
 
 
-# Run the function inside the app context of the request that asked for it and log a failure that nobody else would see
+# Run the function in the app context and log its failures
 def _run_in_context(app, function, arguments: tuple):
 	with app.app_context():
 		try:
@@ -23,6 +23,6 @@ def _run_in_context(app, function, arguments: tuple):
 			return None
 
 
-# Run the function in a thread so the answer takes the same time whatever the function does
+# Run the function in a thread so the response does not wait
 def run_later(function, *arguments) -> Future:
 	return workers.submit(_run_in_context, current_app._get_current_object(), function, arguments)

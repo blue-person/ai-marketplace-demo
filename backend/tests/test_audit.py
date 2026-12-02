@@ -31,7 +31,7 @@ def test_record_stores_the_category_of_the_action():
 	assert params[:3] == ("authn", "authn_login_fail", "failure")
 
 
-# An action that is not in the list is a mistake of the code and not an event
+# An unknown action is a code error and is not stored
 def test_record_refuses_an_unknown_action():
 	tx = FakeTransaction()
 	with pytest.raises(ValueError):
@@ -59,7 +59,7 @@ def test_record_stores_no_details_as_null():
 	assert tx.inserts[0][1][-1] is None
 
 
-# A failure of the database does not break the request that wanted to write the event
+# A database failure does not break the request that logs the event
 def test_record_alone_does_not_raise_when_the_database_fails(monkeypatch):
 	def broken_transaction():
 		raise errors.DatabaseError(msg="down", errno=2003)
@@ -68,13 +68,13 @@ def test_record_alone_does_not_raise_when_the_database_fails(monkeypatch):
 	audit.record_alone("authz_fail", "failure", 1)
 
 
-# A mistake of the code is not hidden by the rule that the log never stops a request
+# A wrong action still raises even in the safe variant
 def test_record_alone_still_refuses_an_unknown_action():
 	with pytest.raises(ValueError):
 		audit.record_alone("made_up_action", "success", 1)
 
 
-# Without filters the query has no WHERE and only the page size as parameter
+# Without filters the query has no WHERE clause
 def test_list_events_without_filters_has_no_where(monkeypatch):
 	calls = []
 	monkeypatch.setattr(audit, "query", lambda sql, params=(), one=False: calls.append((sql, params)) or [])
@@ -94,7 +94,7 @@ def test_list_events_sends_the_filter_as_a_parameter(monkeypatch):
 	assert params == ("x' OR '1'='1", audit.PAGE_SIZE)
 
 
-# The email of an account matches the actor, the target and the email typed in a failed login
+# The account email matches the actor and the target and the label
 def test_list_events_filters_an_account_by_email_on_the_three_columns(monkeypatch):
 	calls = []
 	monkeypatch.setattr(audit, "query", lambda sql, params=(), one=False: calls.append((sql, params)) or [])
@@ -121,7 +121,7 @@ def test_list_events_returns_the_details_as_a_dictionary(monkeypatch):
 	assert audit.list_events()[0]["details"] == {"from": "A", "to": "B"}
 
 
-# The categories of the code and the ones of the table must be the same list
+# Code and table must list the same categories
 def test_every_category_of_the_code_exists_in_the_table():
 	enum = re.search(r"category\s+ENUM\(([^)]*)\)", SCHEMA.read_text()).group(1)
 	table_categories = set(re.findall(r"'(\w+)'", enum))

@@ -23,16 +23,16 @@ COOLDOWN_SECONDS = {
 }
 
 
-# Hash of the token so a copy of the table cannot be used to verify an email or reset a password
+# Hash the token so a leaked table cannot be used
 def _hash(token: str) -> str:
 	return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-# Create a token inside the open transaction and return None when the account asked for one too recently
+# Create a token or return None during the cooldown
 def issue(tx, account_id: int, purpose: str) -> str | None:
 	lifetime = LIFETIME_SECONDS[purpose]
 
-	# Both reads lock, so simultaneous requests pass one at a time and see what the last one committed
+	# Both reads lock so requests run one at a time
 	tx.query("SELECT id FROM accounts WHERE id = %s FOR UPDATE", (account_id,))
 	recent = tx.query(
 		"SELECT 1 AS found FROM email_tokens "
@@ -51,16 +51,16 @@ def issue(tx, account_id: int, purpose: str) -> str | None:
 	return token
 
 
-# Reserve the right to send an email that carries no link and return False when the cooldown forbids it
+# Reserve the right to send a notice without a link
 def claim_notice(tx, account_id: int, purpose: str) -> bool:
 	return issue(tx, account_id, purpose) is not None
 
 
-# Accept the token once and return its account id, or None when it is unknown, used, expired or for another purpose
+# Spend a valid token once and return its account id or None
 def consume(tx, token: str, purpose: str) -> int | None:
 	token_hash = _hash(token)
 
-	# The conditions and the mark of use are one statement, so two simultaneous uses cannot both succeed
+	# One statement checks and marks the token so two uses cannot both succeed
 	changed = tx.execute(
 		"UPDATE email_tokens SET used_at = NOW(3) "
 		"WHERE token_hash = %s AND purpose = %s AND used_at IS NULL AND expires_at > NOW(3)",
@@ -71,7 +71,7 @@ def consume(tx, token: str, purpose: str) -> int | None:
 	return tx.query("SELECT account_id FROM email_tokens WHERE token_hash = %s", (token_hash,), one=True)["account_id"]
 
 
-# Return the account of a token that is valid now without spending it, so a refused form does not burn the link
+# Return the account of a valid token without spending it
 def peek(token: str, purpose: str) -> int | None:
 	row = query(
 		"SELECT account_id FROM email_tokens "
@@ -82,7 +82,7 @@ def peek(token: str, purpose: str) -> int | None:
 	return row["account_id"] if row else None
 
 
-# Cancel the links of an account that were not used yet and return how many were cancelled
+# Cancel the unused links of an account and count them
 def revoke_pending(tx, account_id: int, purpose: str) -> int:
 	return tx.execute(
 		"UPDATE email_tokens SET used_at = NOW(3) WHERE account_id = %s AND purpose = %s AND used_at IS NULL",

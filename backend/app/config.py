@@ -24,7 +24,7 @@ def load_case() -> dict:
 	return data
 
 
-# Build MySQL parameters that require TLS and check the authority and server name
+# Build MySQL parameters that require TLS and verify the server
 def db_params() -> dict:
 	return {
 		"host": os.environ.get("DB_HOST", "db"),
@@ -40,7 +40,7 @@ def db_params() -> dict:
 	}
 
 
-# Read the address where people report an attempt that was not theirs, with a default inside the case
+# Read the contact address for reports of unknown activity
 def security_contact(case: dict) -> str:
 	address = os.environ.get("SECURITY_CONTACT_EMAIL", "").strip() or f"support@{case['key']}.test"
 	try:
@@ -49,19 +49,19 @@ def security_contact(case: dict) -> str:
 		raise RuntimeError("SECURITY_CONTACT_EMAIL must be an email address") from error
 
 
-# Pick the address of the external API and the authorities that verify it
+# Pick the external API address and the CA that verifies it
 def external_api_settings(case: dict) -> dict:
 	custom_url = os.environ.get("EXTERNAL_API_BASE_URL", "").strip()
 	address = custom_url or case["external_api"]["simulator_url"]
 	if urlsplit(address).scheme != "https":
 		raise RuntimeError("EXTERNAL_API_BASE_URL must start with https://")
 
-	# The local authority signs only the simulator and other services use the public authorities
+	# The local CA signs only the simulator and a custom URL uses system authorities
 	verify = True if custom_url else ca_file()
 	return {"EXTERNAL_API_BASE_URL": address.rstrip("/"), "EXTERNAL_API_VERIFY": verify}
 
 
-# Read the public address of the site that the links of the emails use, never the one of the request
+# Read the public site address for email links and not the request host
 def public_url() -> str:
 	address = os.environ.get("PUBLIC_URL", "").strip() or DEFAULT_PUBLIC_URL
 	if urlsplit(address).scheme != "https":
@@ -73,7 +73,7 @@ def public_url() -> str:
 def load_config() -> dict:
 	case = load_case()
 
-	# Keep the session cookie away from scripts, plain HTTP and other sites
+	# Hide the session cookie from scripts and plain HTTP
 	return {
 		"SECRET_KEY": os.environ["SECRET_KEY"],
 		"SESSION_COOKIE_NAME": "session",

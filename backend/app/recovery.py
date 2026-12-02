@@ -14,17 +14,17 @@ SECONDS_PER_MINUTE = 60
 ACCOUNT_COLUMNS = "id, name, email, role, status"
 
 
-# Build the address of the page that reads the token, which travels after the # so browsers never send it to a server
+# Put the token after the hash sign so browsers never send it
 def link(token: str) -> str:
 	return f"{current_app.config['PUBLIC_URL']}/reset-password#{token}"
 
 
-# True when the role signs in and the account waits for approval or is active, so a suspended or rejected one gets nothing
+# True when the account may sign in and is pending or active
 def _may_recover(account: dict) -> bool:
 	return account["status"] in RECOVERABLE_STATUSES and can(Actor(account["id"], account["role"], "active"), SIGN_IN)
 
 
-# Create a token only for a verified account that may sign in and return None for any other email or a recent request
+# Create a token only for a verified account that may sign in
 @retry_on_deadlock
 def _new_token(email: str) -> tuple | None:
 	with transaction() as tx:
@@ -40,7 +40,7 @@ def _new_token(email: str) -> tuple | None:
 		return account["name"], token
 
 
-# Create the token and send the link after the commit when the account qualifies and the cooldown allows it
+# Send the link after the commit when a token was issued
 def _send_link(email: str) -> None:
 	created = _new_token(email)
 	if created is not None:
@@ -53,12 +53,12 @@ def _send_link(email: str) -> None:
 		)
 
 
-# Do the whole request in a thread, so the answer takes the same time for every email and shows no account
+# Run the request in a thread for a uniform response
 def request_reset(email: str) -> None:
 	background.run_later(_send_link, email)
 
 
-# Return the account of a link that is valid now, or None, without spending the link
+# Return the account of a valid link without spending it
 def find_account(token: str) -> dict | None:
 	account_id = email_tokens.peek(token, PURPOSE)
 	if account_id is None:
@@ -67,7 +67,7 @@ def find_account(token: str) -> dict | None:
 	return account if account and _may_recover(account) else None
 
 
-# Spend the link and replace the password, the sessions and the lock in one transaction, and return the account or None
+# Spend the link and replace the password in one transaction
 @retry_on_deadlock
 def reset_password(token: str, new_hash: str) -> dict | None:
 	with transaction() as tx:
@@ -79,7 +79,7 @@ def reset_password(token: str, new_hash: str) -> dict | None:
 			return None
 		tx.execute("UPDATE accounts SET password_hash = %s WHERE id = %s", (new_hash, account_id))
 
-		# Any other link, every session and the lock of the email end with the old password
+		# Other links sessions and the email lock end with the old password
 		email_tokens.revoke_pending(tx, account_id, PURPOSE)
 		sessions.end_all(tx, account_id)
 		login_throttle.clear_in(tx, account["email"])
@@ -87,7 +87,7 @@ def reset_password(token: str, new_hash: str) -> dict | None:
 		return account
 
 
-# Reserve the notice of a lock for an account that exists, is verified and can sign in, once an hour
+# Reserve one lock notice per hour for a verified account
 @retry_on_deadlock
 def _claim_lock_notice(email: str, seconds: int) -> str | None:
 	with transaction() as tx:
@@ -102,7 +102,7 @@ def _claim_lock_notice(email: str, seconds: int) -> str | None:
 		return account["name"]
 
 
-# Tell the owner that the account was locked and where to choose a new password, with no token in the link
+# Tell the owner about the lock without a token in the email
 def _send_lock_notice(email: str, seconds: int) -> None:
 	name = _claim_lock_notice(email, seconds)
 	if name is not None:
@@ -116,6 +116,6 @@ def _send_lock_notice(email: str, seconds: int) -> None:
 		)
 
 
-# Warn the owner in a thread for every email, so the answer of the sign in takes the same time for any account
+# Warn the owner in a thread so sign in takes the same time
 def warn_of_lock(email: str, seconds: int) -> None:
 	background.run_later(_send_lock_notice, email, seconds)

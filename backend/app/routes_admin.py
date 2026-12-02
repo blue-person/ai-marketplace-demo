@@ -50,7 +50,7 @@ SCHEDULE_CANCELLED = "The schedule is already cancelled."
 MAX_EMAIL_LENGTH = 254
 
 
-# List the pending registrations and the reasons that can be used to reject one
+# List pending registrations and the rejection reasons
 @bp.get("/registrations")
 @login_required
 def list_registrations():
@@ -86,7 +86,7 @@ def reject_registration(account_id):
 	return jsonify(message="The account was rejected.")
 
 
-# List the pending agents and the reasons that can be used to reject one
+# List pending agents and the rejection reasons
 @bp.get("/agents")
 @login_required
 def list_pending_agents():
@@ -95,7 +95,7 @@ def list_pending_agents():
 	return jsonify(agents=agents.pending_agents(), rejection_reasons=reasons)
 
 
-# Answer a review that changed nothing with a 404 when the agent does not exist and with a 409 when it is not pending
+# Return 404 for a missing agent and 409 for one not pending
 def _agent_not_reviewed(agent_id: int):
 	if not agents.agent_exists(agent_id):
 		abort(404, description="The agent was not found.")
@@ -127,7 +127,7 @@ def reject_agent(agent_id):
 	return jsonify(message="The agent was rejected.")
 
 
-# List every account with the status action that the signed in administrator may use
+# List every account with the status actions the administrator may use
 @bp.get("/accounts")
 @login_required
 def list_all_accounts():
@@ -136,7 +136,7 @@ def list_all_accounts():
 	return jsonify(accounts=list_accounts(actor))
 
 
-# Check the permission and move an account from one status to the other
+# Check the permission and move an account to another status
 def _change_account_status(account_id: int, from_status: str, to_status: str, message: str):
 	actor = current_actor()
 	authorized_target(actor, MANAGE_ACCOUNT_STATUS, account_id)
@@ -174,7 +174,7 @@ def unlock_locked_account(account_id):
 	return jsonify(message="The account was unlocked.")
 
 
-# Read the filters of the audit log and refuse the values that are not valid
+# Read the audit filters and refuse invalid values
 def _read_audit_filters() -> dict:
 	category = request.args.get("category") or None
 	action = request.args.get("action") or None
@@ -201,16 +201,16 @@ def list_audit_events():
 	filters = _read_audit_filters()
 	events = audit.list_events(**filters)
 
-	# The page marker is left out of the record because it only says which page was read
+	# Keep the page marker out of the record
 	used = {key: value for key, value in filters.items() if value is not None and key != "before_id"}
 	audit.record_alone("audit_viewed", "success", actor.id, details=used or None)
 
-	# A full page means there may be older events, and the last id is the marker to ask for them
+	# A full page may hide older events so return the last id
 	next_before_id = events[-1]["id"] if len(events) == audit.PAGE_SIZE else None
 	return jsonify(events=events, categories=audit.CATEGORIES, next_before_id=next_before_id)
 
 
-# List the amounts of the latest executions and the balance of the platform account
+# List the latest execution amounts and the platform balance
 @bp.get("/executions")
 @login_required
 def list_executions():

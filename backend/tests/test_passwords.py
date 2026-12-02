@@ -28,7 +28,7 @@ def test_refuses_a_different_password():
 	assert verify_password(hash_password(PASSWORD), "another-long-password") is False
 
 
-# A missing account never matches even with the dummy hash check
+# A missing stored hash never matches any password
 def test_refuses_every_password_when_there_is_no_stored_hash():
 	assert verify_password(None, PASSWORD) is False
 
@@ -87,7 +87,7 @@ def test_accepts_unicode_letters_and_symbols():
 	assert is_acceptable_password("Contraseñalarga9🙂xx") is True
 
 
-# A password that follows a known pattern gets a reason that the person can act on
+# A guessable password gets a reason the person can act on
 @pytest.mark.parametrize(
 	"password", ["Qwerty123456789!", "P@ssw0rd123456789", "Summer2026!Summer2026!", "Aa1!aaaaaaaaaaaa"]
 )
@@ -106,13 +106,13 @@ def test_a_hard_to_guess_password_has_no_weakness(password):
 	assert find_weakness(password) is None
 
 
-# The longest password that the rules allow is scored and does not raise an error
+# The longest allowed password is scored without error
 def test_a_password_of_the_maximum_length_is_scored():
 	assert find_weakness("Violin7Harbor!Quartz42" + "x9Q#" * 10 + "Zk") is None
 	assert len("Violin7Harbor!Quartz42" + "x9Q#" * 10 + "Zk") == MAX_PASSWORD_LENGTH
 
 
-# The words of the name and of the email count as guesses, split at spaces dots and the at sign
+# Words of the name and the email count as guesses
 @pytest.mark.parametrize("texts", [("Quokka Smith",), ("Ann Lee", "quokka.smith@marketplace.test")])
 def test_the_words_of_the_account_make_a_password_easier_to_guess(texts):
 	assert find_weakness("Quokka2026!Quokka2026!") is None
@@ -124,20 +124,20 @@ def test_texts_without_words_are_ignored():
 	assert find_weakness("Violin7Harbor!Quartz42", "", "...", "@") is None
 
 
-# Estimator that answers with the score and the feedback that a test chooses
+# Fake estimator with the score and feedback of a test
 def _estimator(monkeypatch, score, warning="", suggestions=()):
 	result = {"score": score, "feedback": {"warning": warning, "suggestions": list(suggestions)}}
 	monkeypatch.setattr(passwords, "zxcvbn", lambda password, user_inputs=None: result)
 
 
-# The minimum score is 3, so lower scores get a reason and the others do not
+# Scores below 3 get a reason and higher scores do not
 @pytest.mark.parametrize("score, refused", [(0, True), (1, True), (2, True), (3, False), (4, False)])
 def test_the_minimum_score_is_three(monkeypatch, score, refused):
 	_estimator(monkeypatch, score)
 	assert (find_weakness("Violin7Harbor!Quartz42") is not None) is refused
 
 
-# Each sentence of the reason ends with one period, whether or not the estimator wrote it
+# The reason ends with one period whatever the estimator wrote
 def test_the_reason_joins_the_warning_and_the_suggestions_as_sentences(monkeypatch):
 	_estimator(monkeypatch, 1, "Straight rows of keys are easy to guess", ["Use a longer pattern.", "Add a word"])
 	assert find_weakness("Violin7Harbor!Quartz42") == (
@@ -163,13 +163,13 @@ def test_the_score_of_an_administrator_is_four():
 	assert ADMIN_MIN_PASSWORD_SCORE == 4
 
 
-# An empty password gets a reason because the estimator fails with it
+# An empty password gets a reason without the estimator
 def test_an_empty_password_gets_a_reason(monkeypatch):
 	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
 	assert find_weakness("") == "Enter a password."
 
 
-# A password above the maximum gets a reason and never reaches the estimator, which fails above 72 characters
+# A password above the maximum never reaches the estimator
 @pytest.mark.parametrize("length", [MAX_PASSWORD_LENGTH + 1, 73, 200])
 def test_a_password_above_the_maximum_gets_a_reason(monkeypatch, length):
 	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))

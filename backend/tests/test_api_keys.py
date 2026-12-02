@@ -7,7 +7,7 @@ def test_hash_matches_the_known_sha256_value():
 	assert hash_api_key("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 
-# The stored hash is the hash of the key that is shown to the user
+# The stored hash belongs to the key shown to the user
 def test_new_key_comes_with_its_own_hash():
 	created = new_api_key()
 	assert created.key_hash == hash_api_key(created.key)

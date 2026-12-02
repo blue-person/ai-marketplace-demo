@@ -64,7 +64,7 @@ def _list(monkeypatch, actor):
 	return {row["email"]: row for row in accounts.list_accounts(actor)}
 
 
-# An administrator can unlock only the accounts that are locked and sees when the lock ends
+# An administrator sees the lock end and can unlock only locked accounts
 def test_an_admin_sees_the_locked_accounts_and_can_unlock_them(monkeypatch):
 	listed = _list(monkeypatch, Actor(1, "admin", "active"))
 	assert listed["a@x.test"]["locked_until"] == "later"

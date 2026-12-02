@@ -15,24 +15,24 @@ PURGE_AFTER_SECONDS = 7 * 24 * 60 * 60
 PURGE_BATCH = 100
 
 
-# Result of counting an attempt with the seconds left when the email is locked and the lock this attempt closed
+# Result of counting an attempt and the lock state it leads to
 class Reservation(NamedTuple):
 	seconds_left: int | None = None
 	closed_level: int | None = None
 	closed_seconds: int | None = None
 
 
-# Hash of the email so the table never stores what was typed in the login form
+# Hash the email so the table never stores what was typed
 def _key(email: str) -> str:
 	return hashlib.sha256(email.encode("utf-8")).hexdigest()
 
 
-# Seconds that the lock of that level lasts, doubling with each level up to the maximum
+# Lock seconds for a level that double until the maximum
 def lock_seconds(level: int) -> int:
 	return min(BASE_LOCK_SECONDS * 2 ** (level - 1), MAX_LOCK_SECONDS)
 
 
-# Delete a batch of old rows whose lock already ended so the table does not grow with invented emails
+# Delete a batch of old rows so invented emails do not fill the table
 def _purge_old_rows(tx) -> None:
 	tx.execute(
 		"DELETE FROM login_throttle WHERE updated_at < NOW() - INTERVAL %s SECOND "
@@ -41,12 +41,12 @@ def _purge_old_rows(tx) -> None:
 	)
 
 
-# Count the attempt before the password is checked and return the seconds left when the email is locked
+# Count the attempt before checking the password
 @retry_on_deadlock
 def reserve_attempt(email: str) -> Reservation:
 	key = _key(email)
 
-	# The row exists before it is locked so the first failure of an email has something to lock
+	# Create the row first so a first failure has a row to lock
 	with transaction() as tx:
 		created = tx.execute(
 			"INSERT INTO login_throttle (email_hash) VALUES (%s) ON DUPLICATE KEY UPDATE email_hash = email_hash",
@@ -60,7 +60,7 @@ def reserve_attempt(email: str) -> Reservation:
 			one=True,
 		)
 
-		# A locked email does not count the attempt and the password is not checked
+		# A locked email skips the count and the password check
 		if row["locked"]:
 			return Reservation(seconds_left=max(row["remaining"], 1))
 		failures = 1 if row["stale"] else row["failures"] + 1
@@ -81,7 +81,7 @@ def reserve_attempt(email: str) -> Reservation:
 		return reservation
 
 
-# Write the event of a lock only when the attempt that closed it failed, because a good one removes it
+# Write the lock event only when the failed attempt closed the lock
 def record_lock(reservation: Reservation, email: str, account_id: int | None) -> None:
 	if reservation.closed_level is None:
 		return
@@ -107,7 +107,7 @@ def clear(email: str) -> None:
 		clear_in(tx, email)
 
 
-# Remove an active lock and return False when the email was not locked
+# Remove an active lock and report whether one existed
 @retry_on_deadlock
 def unlock(email: str, account_id: int, admin_id: int) -> bool:
 
@@ -123,13 +123,13 @@ def unlock(email: str, account_id: int, admin_id: int) -> bool:
 		return True
 
 
-# Return the end of the active lock of each email that has one, with the email as the key
+# Map each locked email to the end of its lock
 def locks_of(emails: list[str]) -> dict:
 	if not emails:
 		return {}
 	keys = {_key(email): email for email in emails}
 
-	# Only the placeholders are joined and the hashes travel as parameters
+	# Join only the placeholders and pass the hashes as parameters
 	placeholders = ", ".join(["%s"] * len(keys))
 	rows = query(
 		f"SELECT email_hash, locked_until FROM login_throttle WHERE locked_until > NOW() AND email_hash IN ({placeholders})",

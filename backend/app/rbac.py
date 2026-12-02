@@ -56,26 +56,27 @@ class AccountTarget:
 	country: str | None
 
 
-# Scheduled execution on which an action is performed and the account that owns it
+# Schedule target with the id of its owner account
 @dataclass(frozen=True)
 class ScheduleTarget:
 	id: int
 	account_id: int
 
 
-# Resource of the actions that do not act on one account
+# Resource for actions with no target account
 @dataclass(frozen=True)
 class Platform:
 	pass
 
 
+# The only platform resource for actions without a target
 PLATFORM = Platform()
 
 # Rule storage that is frozen at the end of this file
 rules = Cadurso()
 
 
-# True when the actor is a person that owns the account because the robot owns nothing
+# True when a person acts on their own account
 def _is_person_owner(actor: Actor, target: AccountTarget) -> bool:
 	return actor.id == target.id and actor.role not in ("bot", "dispatcher")
 
@@ -98,7 +99,7 @@ def staff_lists_registrations(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("admin", "bot")
 
 
-# Administrators approve any account and the decision is left to them
+# Administrators approve any account
 @rules.add_rule(APPROVE_REGISTRATION)
 def admin_approves_registration(actor: Actor, _target: AccountTarget) -> bool:
 	return actor.role == "admin"
@@ -117,7 +118,7 @@ def admin_rejects_registration(actor: Actor, _target: AccountTarget) -> bool:
 	return actor.role == "admin"
 
 
-# Owners and administrators can read an account
+# Owners can read their own account
 @rules.add_rule(VIEW_ACCOUNT)
 def owner_views_account(actor: Actor, target: AccountTarget) -> bool:
 	return _is_person_owner(actor, target)
@@ -135,13 +136,13 @@ def owner_renames_account(actor: Actor, target: AccountTarget) -> bool:
 	return _is_person_owner(actor, target)
 
 
-# Only the owner manages the key and the key of the robot comes from the environment
+# Only the owner manages the API key
 @rules.add_rule(MANAGE_API_KEY)
 def owner_manages_api_key(actor: Actor, target: AccountTarget) -> bool:
 	return _is_person_owner(actor, target)
 
 
-# Every role can sign in except the robot
+# Only people can sign in and robots cannot
 @rules.add_rule(SIGN_IN)
 def person_signs_in(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("developer", "company", "admin")
@@ -195,7 +196,7 @@ def admin_reviews_agents(actor: Actor, _platform: Platform) -> bool:
 	return actor.role == "admin"
 
 
-# Developers and companies run agents and the other roles do not have credit to spend
+# Developers and companies run agents with credit
 @rules.add_rule(EXECUTE_AGENT)
 def customer_executes_agent(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("developer", "company")
@@ -225,7 +226,7 @@ def admin_unlocks_account(actor: Actor, _target: AccountTarget) -> bool:
 	return actor.role == "admin"
 
 
-# Developers and companies schedule agents and the other roles do not have credit to spend
+# Developers and companies schedule agents with credit
 @rules.add_rule(SCHEDULE_AGENT)
 def customer_schedules_agent(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("developer", "company")
@@ -237,7 +238,7 @@ def customer_lists_own_schedules(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("developer", "company")
 
 
-# Only the owner pauses, resumes and cancels a schedule
+# Only the owner can pause resume and cancel a schedule
 @rules.add_rule(MANAGE_SCHEDULE)
 def owner_manages_schedule(actor: Actor, target: ScheduleTarget) -> bool:
 	return actor.id == target.account_id and actor.role in ("developer", "company")
@@ -249,7 +250,7 @@ def admin_views_schedules(actor: Actor, _platform: Platform) -> bool:
 	return actor.role == "admin"
 
 
-# Administrators stop the schedule of any account and can undo their own pause
+# Administrators stop any schedule and undo their pauses
 @rules.add_rule(MODERATE_SCHEDULE)
 def admin_moderates_schedule(actor: Actor, _target: ScheduleTarget) -> bool:
 	return actor.role == "admin"
@@ -261,25 +262,25 @@ def dispatcher_dispatches_schedules(actor: Actor, _platform: Platform) -> bool:
 	return actor.role == "dispatcher"
 
 
-# No rule can be added after this point and queries are accepted only from here
+# Freeze the rules so later code cannot add one
 rules.freeze()
 
 
-# Answer whether the actor may perform the action and an account that is not active never may
+# Answer whether the actor may act and deny inactive actors
 def can(actor: Actor, action: str, resource=PLATFORM) -> bool:
 	if actor.status != "active":
 		return False
 	return bool(rules.is_allowed(actor, action, resource))
 
 
-# Return the id of the account that the action acts on or None
+# Return the account id that the action targets or None
 def _target_id(resource) -> int | None:
 	if isinstance(resource, ScheduleTarget):
 		return resource.account_id
 	return resource.id if isinstance(resource, AccountTarget) else None
 
 
-# Refuse the request with a 403 and record the refusal when the actor may not perform the action
+# Refuse with 403 and record the refusal
 def require(actor: Actor, action: str, resource=PLATFORM) -> None:
 	if not can(actor, action, resource):
 		audit.record_alone("authz_fail", "failure", actor.id, _target_id(resource), details={"permission": action})

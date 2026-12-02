@@ -46,7 +46,7 @@ INVARIANTS = {
 }
 
 
-# Run one SQL statement in the database container and return the first value
+# Run one SQL statement in the database container and return its output
 def sql(statement: str) -> str:
 	command = 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE" -N -B -e "$0"'
 	result = subprocess.run(
@@ -62,7 +62,7 @@ def sql(statement: str) -> str:
 def login(name: str) -> requests.Session:
 	session = requests.Session()
 
-	# The backend refuses a change made with a session without the header that the interface sends
+	# The backend refuses session changes without this header
 	session.headers.update(SCRIPT_HEADERS)
 	response = session.post(f"{BASE_URL}/auth/login", json={"email": f"{name}@{DOMAIN}", "password": PASSWORD})
 	response.raise_for_status()
@@ -100,7 +100,7 @@ def report(label: str, passed: bool, detail: str) -> bool:
 	return passed
 
 
-# Build a password that follows the rules of the application and changes on every run
+# Build a password that passes the rules and differs on each run
 def new_password() -> str:
 	return f"{secrets.token_urlsafe(12)}Aa1!"
 
@@ -114,11 +114,11 @@ def check_duplicate_registration() -> bool:
 	return report("duplicate registration", codes == {201: 20} and rows == "1", f"{codes}, rows {rows}")
 
 
-# Transfers that add up to more than the balance must stop exactly where the balance ends
+# Transfers above the balance must stop at the balance
 def check_no_overdraft() -> bool:
 	company, developer = login("company2"), login("dev2")
 
-	# An account without funds is topped up first so the check does not depend on earlier runs
+	# Top up the account first so earlier runs do not matter
 	if balance("company2") < MIN_FUNDS:
 		transfer(developer, "company2", TOP_UP).raise_for_status()
 	before = balance("company2")
@@ -128,14 +128,14 @@ def check_no_overdraft() -> bool:
 	after = balance("company2")
 	passed = codes == {201: affordable, 402: REFUSED_EXTRA} and after == before - amount * affordable
 
-	# The money that moved goes back so the next run starts from the same balances
+	# Return the moved money so the next run sees the same balances
 	moved = before - after
 	if moved > 0:
 		transfer(developer, "company2", moved).raise_for_status()
 	return report("no overdraft", passed, f"{codes}, balance {before} -> {after}")
 
 
-# Crossed transfers between two accounts must not fail and must keep the total
+# Crossed transfers must all succeed and keep the total
 def check_crossed_transfers() -> bool:
 	first, second = login("dev1"), login("company1")
 	total_query = f"SELECT SUM(balance) FROM accounts WHERE email IN ('dev1@{DOMAIN}', 'company1@{DOMAIN}')"
@@ -149,7 +149,7 @@ def check_crossed_transfers() -> bool:
 	return report("crossed transfers", passed, f"{codes}, total {total_before} -> {total_after}")
 
 
-# Every invariant of the database must hold after the tests
+# Every database invariant must hold after the checks
 def check_invariants() -> bool:
 	results = []
 	for label, query in INVARIANTS.items():
@@ -158,7 +158,7 @@ def check_invariants() -> bool:
 	return all(results)
 
 
-# Return the services of the list that are running so the checks can stop and restart them
+# Return the services in PAUSED_SERVICES that are running
 def running_services() -> list[str]:
 	result = subprocess.run(
 		["docker", "compose", "ps", "--status", "running", "--services"], capture_output=True, text=True, check=True
@@ -169,7 +169,7 @@ def running_services() -> list[str]:
 # Run every check and exit with a failure code when one fails
 def main() -> int:
 
-	# The robot that launches schedules moves credit and would change the balances in the middle of a check
+	# The dispatcher moves credit and would change balances during the checks
 	paused = running_services()
 	if paused:
 		print(f"[INFO] Stopping {', '.join(paused)} while the checks run", flush=True)

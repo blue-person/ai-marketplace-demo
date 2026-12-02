@@ -12,7 +12,7 @@ KEY = hashlib.sha256(EMAIL.encode()).hexdigest()
 OPEN_ROW = {"failures": 0, "lock_level": 0, "locked": 0, "remaining": None, "stale": 0}
 
 
-# Transaction that records the statements and answers the read of the counter with one row
+# Transaction that records statements and returns one counter row
 class FakeTx:
 	def __init__(self, row=None, changed=1):
 		self.row = row
@@ -40,12 +40,12 @@ def _use(monkeypatch, tx):
 	return events
 
 
-# Statements of the fake transaction that change the counter, without the insert of the row and the purge
+# Statements of the fake transaction that change the counter
 def _updates(tx):
 	return [item for item in tx.executed if item[0].startswith("UPDATE")]
 
 
-# The lock starts at 30 minutes and doubles with each level up to one day
+# Each lock level doubles the lock up to one day
 @pytest.mark.parametrize(
 	"level, seconds", [(1, 1800), (2, 3600), (3, 7200), (4, 14400), (5, 28800), (6, 57600), (7, 86400), (255, 86400)]
 )
@@ -66,7 +66,7 @@ def test_an_attempt_below_the_limit_is_counted(monkeypatch):
 	assert _updates(tx) == [("UPDATE login_throttle SET failures = %s WHERE email_hash = %s", (4, KEY))]
 
 
-# The tenth attempt is allowed and closes the lock at level one without writing any event yet
+# The tenth attempt is allowed and starts the first lock
 def test_the_tenth_attempt_closes_the_lock(monkeypatch):
 	tx = FakeTx({**OPEN_ROW, "failures": 9})
 	events = _use(monkeypatch, tx)
@@ -111,7 +111,7 @@ def test_failures_of_an_old_window_are_forgotten(monkeypatch):
 	assert _updates(tx) == [("UPDATE login_throttle SET failures = %s WHERE email_hash = %s", (1, KEY))]
 
 
-# The event of a lock is written only when the attempt that closed it failed
+# A lock event is written only for a failed attempt
 def test_the_event_of_a_lock_is_written_after_a_failed_attempt(monkeypatch):
 	events = []
 	monkeypatch.setattr(login_throttle.audit, "record_alone", lambda *args: events.append(args))
@@ -170,7 +170,7 @@ def test_unlock_writes_the_event_only_when_it_removed_a_lock(monkeypatch, change
 	assert [name for name, _ in recorded] == events
 
 
-# Without emails there is nothing to read and the locks come back by email
+# Locks come back keyed by email and empty input gives none
 def test_locks_of_returns_the_end_of_each_lock_by_email(monkeypatch):
 	assert login_throttle.locks_of([]) == {}
 	monkeypatch.setattr(
