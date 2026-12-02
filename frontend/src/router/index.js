@@ -3,6 +3,10 @@ import { session } from "@/session";
 import HomeView from "@/views/HomeView.vue";
 import LoginView from "@/views/LoginView.vue";
 import RegisterView from "@/views/RegisterView.vue";
+import VerifyEmailView from "@/views/VerifyEmailView.vue";
+import PasswordView from "@/views/PasswordView.vue";
+import ForgotPasswordView from "@/views/ForgotPasswordView.vue";
+import ResetPasswordView from "@/views/ResetPasswordView.vue";
 import DashboardView from "@/views/DashboardView.vue";
 import DirectoryView from "@/views/DirectoryView.vue";
 import CreditView from "@/views/CreditView.vue";
@@ -17,6 +21,10 @@ const router = createRouter({
 		{ path: "/", name: "home", component: HomeView },
 		{ path: "/login", name: "login", component: LoginView },
 		{ path: "/register", name: "register", component: RegisterView },
+		{ path: "/forgot-password", name: "forgot_password", component: ForgotPasswordView },
+		{ path: "/reset-password", name: "reset_password", component: ResetPasswordView },
+		{ path: "/verify", name: "verify", component: VerifyEmailView },
+		{ path: "/password", name: "password", component: PasswordView, meta: { requires_session: true } },
 		{ path: "/directory", name: "directory", component: DirectoryView, meta: { requires_session: true } },
 		{ path: "/dashboard", name: "dashboard", component: DashboardView, meta: { requires_session: true } },
 		{ path: "/credit", name: "credit", component: CreditView, meta: { requires_session: true } },

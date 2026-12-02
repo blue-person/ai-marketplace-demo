@@ -48,6 +48,9 @@ async function login() {
 			</div>
 			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 			<button class="btn btn-dark">Sign in</button>
+			<p class="mt-3">
+				<RouterLink :to="{ name: 'forgot_password' }">Forgot your password?</RouterLink>
+			</p>
 		</form>
 	</div>
 </template>

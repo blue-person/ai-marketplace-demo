@@ -30,6 +30,7 @@ const category_labels = {
 	agent: "Agent",
 	execution: "Execution",
 	schedule: "Schedule",
+	credential: "Credential",
 };
 
 // The backend sends the list, so the page only shows it again after each action.
@@ -233,6 +234,7 @@ onMounted(load);
 						<th>Country</th>
 						<th>Referred by</th>
 						<th>Profile</th>
+						<th>Email</th>
 						<th></th>
 					</tr>
 				</thead>
@@ -245,8 +247,16 @@ onMounted(load);
 						<td>{{ registration.country }}</td>
 						<td>{{ registration.referrer_email }}</td>
 						<td>{{ registration.profile_complete ? "Complete" : "Incomplete" }}</td>
+						<td>{{ registration.email_verified ? "Verified" : "Not verified" }}</td>
 						<td class="d-flex gap-2">
-							<button class="btn btn-dark btn-sm" @click="approve(registration)">Approve</button>
+							<button
+								class="btn btn-dark btn-sm"
+								:disabled="!registration.email_verified"
+								:title="registration.email_verified ? '' : 'The email is not verified'"
+								@click="approve(registration)"
+							>
+								Approve
+							</button>
 							<button class="btn btn-outline-danger btn-sm" @click="open_reject(registration)">
 								Reject
 							</button>
