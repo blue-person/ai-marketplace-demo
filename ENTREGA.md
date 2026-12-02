@@ -8,7 +8,7 @@
 - **Grupo:** Grupo de Buelvas y Pinto
 - **Integrantes:** Alejandro Buelvas García y John Alexander Pinto Ramos
 - **Caso:** marketplace
-- **Versión entregada:** commit `3803aee`
+- **Versión entregada:** commit `ccfb2ee`
 - **Fecha:** 2026-12-01
 
 ## Cómo levantar la aplicación
