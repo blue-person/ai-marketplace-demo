@@ -27,7 +27,8 @@
   ],
   "pending_accounts": [
     {"name": "Pending Complete", "email": "pending.complete@marketplace.test", "role": "company", "organization": "Acme Labs", "country": "CO", "referred_by": "dev1@marketplace.test"},
-    {"name": "Pending Incomplete", "email": "pending.incomplete@marketplace.test", "role": "developer"}
+    {"name": "Pending Incomplete", "email": "pending.incomplete@marketplace.test", "role": "developer"},
+    {"name": "Pending Unverified", "email": "pending.unverified@marketplace.test", "role": "company", "organization": "Unverified Labs", "country": "MX", "email_verified": false}
   ],
   "agents": [
     {"developer": "dev1@marketplace.test", "name": "Text Summarizer", "description": "Summarizes long texts into a few lines.", "price_usd": "0.50", "category": "writing", "test_endpoint": "https://text-summarizer.example.test/health", "model": "simulated/summary-1", "status": "approved"},
