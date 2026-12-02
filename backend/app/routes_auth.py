@@ -30,20 +30,14 @@ from .security import current_actor, current_user, login_required, read_json_obj
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 # Constants
-LOGIN_TITLE = "We could not sign you in."
-LOGIN_ERROR = (
-	"Please check that you entered your credentials correctly, "
-	"or check your email in case your account is still under review by our team."
-)
+LOGIN_TITLE = "We could not sign you in"
+LOGIN_ERROR = "Check your email and password. If you just signed up, your account may still be under review."
 SECONDS_PER_MINUTE = 60
 MAX_EMAIL_LENGTH = 254
 MAX_TOKEN_LENGTH = 100
-INVALID_LINK = "The link is not valid or has expired."
+INVALID_LINK = "This link is not valid anymore."
 SIGN_UP_TITLE = "Check your email"
-SIGN_UP_MESSAGE = (
-	"We received your request and we sent you an email so you can continue. "
-	"If you do not see it, check the spam folder."
-)
+SIGN_UP_MESSAGE = "We sent you an email with the next step. If you do not see it, look in your spam folder."
 
 
 # Insert the account and its verification token in one transaction and repeat it after a deadlock
@@ -103,7 +97,7 @@ def _record_login_failure(account: dict | None, email: str, reason: str, reserva
 def _locked_response(seconds: int):
 	minutes = -(-seconds // SECONDS_PER_MINUTE)
 	unit = "minute" if minutes == 1 else "minutes"
-	response = jsonify(error=f"The account is locked. Try again in {minutes} {unit}.")
+	response = jsonify(error=f"Your account is locked for now. Try again in {minutes} {unit}.")
 	response.status_code = 429
 	response.headers["Retry-After"] = str(seconds)
 	return response
@@ -114,9 +108,9 @@ def _read_profile(data: dict) -> tuple:
 	organization = str(data.get("organization", "")).strip()
 	country = str(data.get("country", "")).strip()
 	if organization and not is_valid_organization(organization):
-		abort(400, description="The organization must have between 2 and 100 characters.")
+		abort(400, description="The organization name must have 2 to 100 characters.")
 	if country and not is_valid_country(country):
-		abort(400, description="The country is not valid.")
+		abort(400, description="Choose a country from the list.")
 
 	# An empty field is stored as NULL so the profile counts as incomplete
 	return organization or None, country or None
@@ -129,7 +123,7 @@ def _read_referrer_id(data: dict) -> int | None:
 		return None
 	referrer_id = find_referrer_id(code)
 	if referrer_id is None:
-		abort(400, description="The referral code is not valid.")
+		abort(400, description="That referral code is not valid.")
 	return referrer_id
 
 
@@ -149,9 +143,9 @@ def register():
 
 	# Only the roles that the case opens to the public can be requested
 	if not roles.get(role, {}).get("public_registration"):
-		abort(400, description="The account type is not valid.")
+		abort(400, description="Choose a valid account type.")
 	if not name or len(name) > MAX_NAME_LENGTH:
-		abort(400, description=f"The name must have between 1 and {MAX_NAME_LENGTH} characters.")
+		abort(400, description=f"Enter a name of up to {MAX_NAME_LENGTH} characters.")
 	try:
 		email = normalize_email(str(data.get("email", "")))
 	except InvalidEmailError as error:
@@ -192,7 +186,7 @@ def verify_email():
 	token = str(data.get("token", ""))
 	if not token or len(token) > MAX_TOKEN_LENGTH or not verification.verify_email(token):
 		abort(400, description=INVALID_LINK)
-	return jsonify(message="Your email was verified.")
+	return jsonify(message="Your email is verified.")
 
 
 # Send a new verification link and answer the same whether or not the account exists
@@ -204,7 +198,7 @@ def resend_verification():
 	except InvalidEmailError as error:
 		abort(400, description=str(error))
 	verification.resend_link(email)
-	return jsonify(message="If the address needs a link, a new one was sent.")
+	return jsonify(message="If your address needs a link, we just sent a new one.")
 
 
 # Check the credentials and start a session
@@ -285,7 +279,7 @@ def logout():
 	if "sid" in session:
 		sessions.end(session["sid"])
 	session.clear()
-	return jsonify(message="Signed out.")
+	return jsonify(message="You are signed out.")
 
 
 # Send a recovery link and answer the same whether or not the account exists
@@ -297,7 +291,7 @@ def forgot_password():
 	except InvalidEmailError as error:
 		abort(400, description=str(error))
 	recovery.request_reset(email)
-	return jsonify(message="If the address belongs to an account, an email with a link was sent.")
+	return jsonify(message="If that address has an account, we sent it an email with a link.")
 
 
 # Choose a new password with the link of the recovery email and start no session
@@ -322,10 +316,10 @@ def reset_password():
 	mail.send_later(
 		account["email"],
 		"Your password was reset",
-		f"Hello {account['name']}. The password of your account was reset with the link of an email and every session "
-		"was closed. If it was not you, reset it again from the sign in page.",
+		f"Hello {account['name']}. Your password was reset and all your sessions were closed. "
+		"If it was not you, reset it again from the sign in page.",
 	)
-	return jsonify(message="Your password was reset. Sign in with the new one.")
+	return jsonify(message="Your password was changed. Sign in with the new one.")
 
 
 # Record a failed attempt to change the password and the lock that it closed
@@ -360,10 +354,10 @@ def change_password():
 	stored_hash = query("SELECT password_hash FROM accounts WHERE id = %s", (user["id"],), one=True)["password_hash"]
 	if len(current_password) > MAX_PASSWORD_LENGTH or not verify_password(stored_hash, current_password):
 		_record_password_failure(user, reservation)
-		abort(403, description="The current password is not correct.")
+		abort(403, description="Your current password is not correct.")
 	new_session = credentials.change_password(user["id"], stored_hash, hash_password(new_password))
 	if new_session is None:
-		abort(409, description="The password changed while this request was running. Try again.")
+		abort(409, description="Your password changed while we were working on it. Please try again.")
 
 	# Every other session is closed and this browser receives a new one
 	login_throttle.clear(user["email"])
@@ -371,10 +365,10 @@ def change_password():
 	mail.send_later(
 		user["email"],
 		"Your password was changed",
-		f"Hello {user['name']}. The password of your account was changed and every session was closed. "
-		"If it was not you, ask for a new password from the sign in page right away.",
+		f"Hello {user['name']}. Your password was changed and all your sessions were closed. "
+		"If it was not you, reset it right away from the sign in page.",
 	)
-	return jsonify(message="Your password was changed. The other sessions were closed.")
+	return jsonify(message="Password changed. Your other sessions were signed out.")
 
 
 # Return the account of the signed in user

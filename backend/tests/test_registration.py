@@ -96,7 +96,7 @@ def test_the_notice_text_is_clear_and_has_the_two_ways_out(monkeypatch):
 		registration.notify_existing_owner("ana@marketplace.test")
 	body = sent[0][2]
 	assert body.startswith("Hello Ana,")
-	assert "you already have one" in body and "Nothing has changed in your account" in body
+	assert "you already have one" in body and "Nothing changed in your account" in body
 	assert "https://site.test/forgot-password" in body and "#" not in body and "?" not in body
 	assert "report it to us at security@site.test" in body
 
@@ -217,7 +217,7 @@ def test_the_pending_notice_of_a_verified_account(monkeypatch):
 	assert events == ["pending_notice_sent"]
 	assert sent[0][:2] == ("ana@marketplace.test", "Your account is still pending")
 	body = sent[0][2]
-	assert "only thing left is the approval" in body and "take longer to review" in body
+	assert "all that is left is the approval" in body and "take longer to review" in body
 	assert "robot" not in body.lower() and "verify" not in body.lower().replace("verified", "")
 
 

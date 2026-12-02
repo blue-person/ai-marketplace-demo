@@ -168,7 +168,8 @@ def approve_account(account_id: int, reviewer_id: int | None) -> str:
 		"Your account was approved",
 		f"Hello {account['name']}. Your account is now active.\n\n"
 		f"Your API key is {api_key.key}\n"
-		"It is shown only once, and you can create a new one from your dashboard.",
+		"Emails are not a safe place for a key, so please sign in and create a new one from your dashboard "
+		"as soon as you can. The key in this email stops working when you do.",
 	)
 	return APPROVED
 
@@ -195,7 +196,7 @@ def reject_account(account_id: int, reviewer_id: int, reason: str) -> bool:
 	mail.send(
 		account["email"],
 		"Your registration was not approved",
-		f"Hello {account['name']}. Your registration request was not approved.",
+		f"Hello {account['name']}. We could not approve your registration request.",
 	)
 	return True
 
@@ -228,11 +229,11 @@ def _claim_notice(email: str) -> str | None:
 def _owner_message(name: str) -> str:
 	return (
 		f"Hello {name},\n\n"
-		"You are receiving this email because someone tried to create an account with this address, "
-		"but our system shows that you already have one. Nothing has changed in your account.\n\n"
-		"If it was you, you can reset your password with this link:\n\n"
+		"Someone tried to create an account with this address, but you already have one. "
+		"Nothing changed in your account.\n\n"
+		"If it was you, you can reset your password here.\n\n"
 		f"{current_app.config['PUBLIC_URL']}/forgot-password\n\n"
-		"If it was not you, you can ignore this email. Please also report it to us at "
+		"If it was not you, you can ignore this email. You can also report it to us at "
 		f"{current_app.config['SECURITY_CONTACT_EMAIL']}."
 	)
 
@@ -262,17 +263,17 @@ def _claim_pending_notice(email: str) -> tuple | None:
 # Build the text for a person whose account is not active yet, which depends on the verification of the email
 def _pending_message(name: str, verified: bool) -> str:
 	if verified:
-		step = "Your email is verified, so the only thing left is the approval of your account."
+		step = "Your email is verified, so all that is left is the approval of your account."
 	else:
 		step = (
-			"Your email is not verified yet. Please open the link of the verification email that we sent you, "
+			"Your email is not verified yet. Please open the link in the verification email we sent you, "
 			f"or ask for a new one at {current_app.config['PUBLIC_URL']}/verify."
 		)
 	return (
 		f"Hello {name},\n\n"
-		"We noticed that you tried to sign in, but your account is still pending and cannot be used yet.\n\n"
+		"You tried to sign in, but your account is still pending and cannot be used yet.\n\n"
 		f"{step} Requests without an organization and a country take longer to review.\n\n"
-		"We will send you an email as soon as your account is approved. After that you can sign in with the same password."
+		"We will email you as soon as your account is approved. Then you can sign in with the same password."
 	)
 
 

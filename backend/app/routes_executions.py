@@ -19,8 +19,8 @@ from .security import (
 bp = Blueprint("executions", __name__, url_prefix="/api")
 
 # Constants
-NOT_ENOUGH_BALANCE = "The balance is not enough."
-NOT_RUN = "The agent could not run and the price was returned to your balance."
+NOT_ENOUGH_BALANCE = "You do not have enough balance."
+NOT_RUN = "The agent could not run. The price went back to your balance."
 
 
 # Return the balance of the account as it is now

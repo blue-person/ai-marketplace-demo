@@ -12,7 +12,7 @@ def normalize_email(text: str) -> str:
 	try:
 		result = validate_email(text, check_deliverability=False, test_environment=True)
 	except EmailNotValidError as error:
-		raise InvalidEmailError("The email address is not valid.") from error
+		raise InvalidEmailError("Enter a valid email address.") from error
 
 	# The library lowercases only the domain, so the whole address is lowercased here
 	return result.normalized.lower()

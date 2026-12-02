@@ -48,8 +48,8 @@ def _send_link(email: str) -> None:
 		mail.send(
 			email,
 			"Reset your password",
-			f"Hello {name}. Open this link to choose a new password. It works once and lasts 10 minutes.\n\n"
-			f"{link(token)}\n\nIf you did not ask for it, you can ignore this message and your password stays as it is.",
+			f"Hello {name},\n\nOpen this link to choose a new password. It works once and expires in 10 minutes.\n\n"
+			f"{link(token)}\n\nIf you did not ask for it, ignore this email and your password will stay the same.",
 		)
 
 
@@ -110,9 +110,9 @@ def _send_lock_notice(email: str, seconds: int) -> None:
 		mail.send(
 			email,
 			"Your account was locked",
-			f"Hello {name}. Your account was locked for {minutes} minutes after repeated failed sign-in attempts. "
+			f"Hello {name}. Your account was locked for {minutes} minutes after too many failed sign in attempts. "
 			"If it was you, you can wait or reset your password. "
-			f"If it was not you, reset your password now: {current_app.config['PUBLIC_URL']}/forgot-password",
+			f"If it was not you, reset your password now at {current_app.config['PUBLIC_URL']}/forgot-password",
 		)
 
 

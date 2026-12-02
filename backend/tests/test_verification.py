@@ -112,7 +112,7 @@ def test_the_verify_route_refuses_a_bad_token(monkeypatch, body):
 	monkeypatch.setattr(routes_auth.verification, "verify_email", lambda token: False)
 	response = _client().test_client().post("/api/auth/verify-email", json=body)
 	assert response.status_code == 400
-	assert "The link is not valid or has expired." in response.get_data(as_text=True)
+	assert "This link is not valid anymore." in response.get_data(as_text=True)
 
 
 # The route accepts a valid token
@@ -153,7 +153,7 @@ def test_resend_hands_everything_to_the_background(monkeypatch):
 @pytest.mark.parametrize(
 	"status, sentence",
 	[
-		("pending", "your account will be reviewed and we will email you when it is approved"),
+		("pending", "we will review your account and email you once it is approved"),
 		("active", "you can sign in"),
 	],
 )

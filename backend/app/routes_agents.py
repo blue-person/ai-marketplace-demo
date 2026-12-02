@@ -12,7 +12,7 @@ bp = Blueprint("agents", __name__, url_prefix="/api/agents")
 
 # Constants
 DUPLICATE_NAME = "You already have an agent with that name."
-MODELS_UNAVAILABLE = "The list of models is not available now."
+MODELS_UNAVAILABLE = "We cannot load the models right now. Try again later."
 
 
 # Categories as a list of keys and labels for the forms

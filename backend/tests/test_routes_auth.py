@@ -80,9 +80,8 @@ def test_logout_accepts_a_post_request():
 
 # Constants
 LOGIN_ANSWER = {
-	"title": "We could not sign you in.",
-	"error": "Please check that you entered your credentials correctly, "
-	"or check your email in case your account is still under review by our team.",
+	"title": "We could not sign you in",
+	"error": "Check your email and password. If you just signed up, your account may still be under review.",
 }
 STORED_EMAIL = "dev1@marketplace.test"
 ACCOUNT = {
@@ -128,7 +127,7 @@ def test_a_locked_email_gets_a_429_and_the_password_is_not_checked(monkeypatch):
 	response = client.post("/api/auth/login", json=_credentials())
 	assert response.status_code == 429
 	assert response.headers["Retry-After"] == "1500"
-	assert response.get_json() == {"error": "The account is locked. Try again in 25 minutes."}
+	assert response.get_json() == {"error": "Your account is locked for now. Try again in 25 minutes."}
 	assert [name for name, *_ in calls] == ["reserve"]
 
 
@@ -146,7 +145,7 @@ def test_an_email_without_account_gets_the_same_lock_answer(monkeypatch):
 	_, client = _login_client(monkeypatch, account=None, seconds_left=900)
 	response = client.post("/api/auth/login", json=_credentials("nobody@x.test"))
 	assert response.status_code == 429
-	assert response.get_json() == {"error": "The account is locked. Try again in 15 minutes."}
+	assert response.get_json() == {"error": "Your account is locked for now. Try again in 15 minutes."}
 
 
 # The attempt is counted before the password is checked
@@ -456,7 +455,7 @@ def test_an_invalid_link_is_refused(monkeypatch, token):
 	calls, client = _recovery_client(monkeypatch, account=None)
 	response = client.post("/api/auth/reset-password", json={"token": token, "new_password": NEW_PASSWORD})
 	assert response.status_code == 400
-	assert "The link is not valid or has expired." in response.get_data(as_text=True)
+	assert "This link is not valid anymore." in response.get_data(as_text=True)
 	assert "reset" not in [name for name, *_ in calls]
 
 
@@ -541,8 +540,7 @@ def test_the_sign_up_answer_has_a_title_and_claims_nothing_about_the_account(mon
 	body = _register().get_json()
 	assert body == {
 		"title": "Check your email",
-		"message": "We received your request and we sent you an email so you can continue. "
-		"If you do not see it, check the spam folder.",
+		"message": "We sent you an email with the next step. If you do not see it, look in your spam folder.",
 	}
 	assert "created" not in body["message"].lower() and "account" not in body["message"].lower()
 

@@ -93,7 +93,7 @@ def test_accepts_unicode_letters_and_symbols():
 )
 def test_a_guessable_password_gets_a_reason(password):
 	reason = find_weakness(password)
-	assert reason.startswith("The password is too easy to guess. ")
+	assert reason.startswith("That password is too easy to guess. ")
 	assert reason.endswith(".")
 	assert ".." not in reason
 
@@ -141,14 +141,14 @@ def test_the_minimum_score_is_three(monkeypatch, score, refused):
 def test_the_reason_joins_the_warning_and_the_suggestions_as_sentences(monkeypatch):
 	_estimator(monkeypatch, 1, "Straight rows of keys are easy to guess", ["Use a longer pattern.", "Add a word"])
 	assert find_weakness("Violin7Harbor!Quartz42") == (
-		"The password is too easy to guess. Straight rows of keys are easy to guess. Use a longer pattern. Add a word."
+		"That password is too easy to guess. Straight rows of keys are easy to guess. Use a longer pattern. Add a word."
 	)
 
 
 # An estimator without a warning leaves only the suggestions
 def test_the_reason_without_a_warning_keeps_the_suggestions(monkeypatch):
 	_estimator(monkeypatch, 0, "", ["Add another word."])
-	assert find_weakness("Violin7Harbor!Quartz42") == "The password is too easy to guess. Add another word."
+	assert find_weakness("Violin7Harbor!Quartz42") == "That password is too easy to guess. Add another word."
 
 
 # A higher minimum score refuses what the default accepts
@@ -166,14 +166,14 @@ def test_the_score_of_an_administrator_is_four():
 # An empty password gets a reason because the estimator fails with it
 def test_an_empty_password_gets_a_reason(monkeypatch):
 	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
-	assert find_weakness("") == "The password is empty."
+	assert find_weakness("") == "Enter a password."
 
 
 # A password above the maximum gets a reason and never reaches the estimator, which fails above 72 characters
 @pytest.mark.parametrize("length", [MAX_PASSWORD_LENGTH + 1, 73, 200])
 def test_a_password_above_the_maximum_gets_a_reason(monkeypatch, length):
 	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
-	assert find_weakness("a" * length) == f"The password has more than {MAX_PASSWORD_LENGTH} characters."
+	assert find_weakness("a" * length) == f"Use at most {MAX_PASSWORD_LENGTH} characters."
 
 
 # An administrator needs a higher score than any other role

@@ -100,12 +100,12 @@ def create_transfer():
 	if not recipient or not can(actor, RECEIVE_CREDIT, recipient):
 		abort(404, description="The recipient was not found.")
 	if recipient.id == sender_id:
-		abort(400, description="You cannot transfer credit to yourself.")
+		abort(400, description="You cannot send credit to yourself.")
 
 	try:
 		transfer_id = _transfer(sender_id, recipient.id, amount)
 	except NotEnoughBalanceError:
-		return jsonify(error="The balance is not enough."), 402
+		return jsonify(error="You do not have enough balance."), 402
 	balance = query("SELECT balance FROM accounts WHERE id = %s", (sender_id,), one=True)["balance"]
 	return jsonify(transfer_id=transfer_id, balance=balance), 201
 

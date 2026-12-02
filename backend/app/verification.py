@@ -8,8 +8,8 @@ from .db import retry_on_deadlock, transaction
 # Constants
 PURPOSE = "verify_email"
 AFTER_VERIFYING = {
-	"pending": "After that, your account will be reviewed and we will email you when it is approved.",
-	"active": "After that, you can sign in.",
+	"pending": "Then we will review your account and email you once it is approved.",
+	"active": "Then you can sign in.",
 }
 
 
@@ -23,7 +23,7 @@ def _message(name: str, token: str, status: str) -> tuple:
 	closing = AFTER_VERIFYING.get(status, "")
 	body = (
 		f"Hello {name},\n\n"
-		"Thank you for signing up. Please verify your email address by opening this link:\n\n"
+		"Thanks for signing up. Please confirm your email address by opening this link.\n\n"
 		f"{link(token)}\n\n"
 		f"The link works once and expires in 24 hours. {closing}\n\n"
 		"If you did not sign up, you can ignore this email."
