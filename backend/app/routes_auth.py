@@ -30,7 +30,11 @@ from .security import current_actor, current_user, login_required, read_json_obj
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 
 # Constants
-LOGIN_ERROR = "Incorrect email or password."
+LOGIN_TITLE = "We could not sign you in."
+LOGIN_ERROR = (
+	"Please check that you entered your credentials correctly, "
+	"or check your email in case your account is still under review by our team."
+)
 SECONDS_PER_MINUTE = 60
 MAX_EMAIL_LENGTH = 254
 MAX_TOKEN_LENGTH = 100
@@ -203,7 +207,7 @@ def login():
 	# An email longer than the column cannot belong to an account, so it gets no row in the counter
 	if len(email) > MAX_EMAIL_LENGTH:
 		_record_login_failure(None, email, "wrong_credentials")
-		return jsonify(error=LOGIN_ERROR), 401
+		return jsonify(title=LOGIN_TITLE, error=LOGIN_ERROR), 401
 
 	# Search the account by email
 	account = query(
@@ -223,7 +227,7 @@ def login():
 	# A password longer than the maximum cannot be valid, so it is refused before the costly hash
 	if len(password) > MAX_PASSWORD_LENGTH:
 		_record_login_failure(account, email, "wrong_credentials", reservation)
-		return jsonify(error=LOGIN_ERROR), 401
+		return jsonify(title=LOGIN_TITLE, error=LOGIN_ERROR), 401
 
 	# Check the password even when the account does not exist
 	stored_hash = account["password_hash"] if account else None
@@ -232,7 +236,7 @@ def login():
 	# Every failed login gets the same answer
 	if not account or not password_matches:
 		_record_login_failure(account, email, "wrong_credentials", reservation)
-		return jsonify(error=LOGIN_ERROR), 401
+		return jsonify(title=LOGIN_TITLE, error=LOGIN_ERROR), 401
 
 	# The audit log tells an administrator that the password was right and the account cannot sign in
 	if not _may_sign_in(account):
@@ -240,7 +244,7 @@ def login():
 
 		# Only the person who knows the password gets the email, so nobody else can fill the inbox of the owner
 		notify_pending_account(account["email"])
-		return jsonify(error=LOGIN_ERROR), 401
+		return jsonify(title=LOGIN_TITLE, error=LOGIN_ERROR), 401
 
 	# Replace the stored hash when it was made with older settings
 	if needs_rehash(stored_hash):

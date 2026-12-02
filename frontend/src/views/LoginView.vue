@@ -9,9 +9,11 @@ const router = useRouter();
 const email = ref("");
 const password = ref("");
 const error = ref("");
+const error_title = ref("");
 
 async function login() {
 	error.value = "";
+	error_title.value = "";
 	try {
 		const data = await api("/auth/login", {
 			method: "POST",
@@ -21,6 +23,7 @@ async function login() {
 		router.push({ name: "dashboard" });
 	} catch (e) {
 		error.value = e.message;
+		error_title.value = e.title;
 	}
 }
 </script>
@@ -46,7 +49,10 @@ async function login() {
 			<div v-if="route.query.expired && !error" class="alert alert-warning py-2">
 				Your session ended. Sign in again.
 			</div>
-			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+			<div v-if="error" class="alert alert-danger py-2">
+				<strong v-if="error_title" class="d-block">{{ error_title }}</strong>
+				{{ error }}
+			</div>
 			<button class="btn btn-dark">Sign in</button>
 			<p class="mt-3">
 				<RouterLink :to="{ name: 'forgot_password' }">Forgot your password?</RouterLink>

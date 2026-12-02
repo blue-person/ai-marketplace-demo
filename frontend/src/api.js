@@ -1,9 +1,10 @@
 // Minimal client for the backend. All routes are relative (/api/...).
 
 export class ApiError extends Error {
-	constructor(message, status) {
+	constructor(message, status, title = "") {
 		super(message);
 		this.status = status;
+		this.title = title;
 	}
 }
 
@@ -25,7 +26,7 @@ export async function api(path, { method = "GET", body, headers = {} } = {}) {
 		await hooks.unauthorized();
 	}
 	if (!response.ok) {
-		throw new ApiError(data.error || `Error ${response.status}`, response.status);
+		throw new ApiError(data.error || `Error ${response.status}`, response.status, data.title);
 	}
 	return data;
 }

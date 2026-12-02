@@ -79,6 +79,11 @@ def test_logout_accepts_a_post_request():
 
 
 # Constants
+LOGIN_ANSWER = {
+	"title": "We could not sign you in.",
+	"error": "Please check that you entered your credentials correctly, "
+	"or check your email in case your account is still under review by our team.",
+}
 STORED_EMAIL = "dev1@marketplace.test"
 ACCOUNT = {
 	"id": 5,
@@ -172,7 +177,7 @@ def test_a_wrong_password_gets_the_generic_answer_and_keeps_the_count(monkeypatc
 	calls, client = _login_client(monkeypatch, password_ok=False)
 	response = client.post("/api/auth/login", json=_credentials())
 	assert response.status_code == 401
-	assert response.get_json() == {"error": "Incorrect email or password."}
+	assert response.get_json() == LOGIN_ANSWER
 	assert "clear" not in [name for name, *_ in calls]
 	assert "start" not in [name for name, *_ in calls]
 
@@ -553,7 +558,7 @@ def test_a_pending_account_with_the_right_password_gets_the_email(monkeypatch):
 	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"})
 	response = client.post("/api/auth/login", json=_credentials())
 	assert response.status_code == 401
-	assert response.get_json() == {"error": "Incorrect email or password."}
+	assert response.get_json() == LOGIN_ANSWER
 	assert ("pending", STORED_EMAIL) in calls
 
 
@@ -568,3 +573,20 @@ def test_no_pending_email_without_the_right_password_or_for_an_active_account(mo
 	calls, client = _login_client(monkeypatch)
 	assert client.post("/api/auth/login", json=_credentials()).status_code == 200
 	assert "pending" not in [name for name, *_ in calls]
+
+
+# Every failure of the sign in says the same, whatever the reason and the state of the account
+def test_every_failure_of_the_sign_in_says_the_same(monkeypatch):
+	answers = set()
+	for account, password_ok in (
+		(ACCOUNT, False),
+		(None, False),
+		({**ACCOUNT, "status": "pending"}, True),
+		({**ACCOUNT, "status": "suspended"}, True),
+	):
+		_, client = _login_client(monkeypatch, account=account, password_ok=password_ok)
+		response = client.post("/api/auth/login", json=_credentials())
+		assert response.status_code == 401
+		answers.add(response.get_data())
+	assert len(answers) == 1
+	assert "could not sign you in" in answers.pop().decode()
