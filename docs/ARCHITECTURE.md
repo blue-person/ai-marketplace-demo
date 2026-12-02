@@ -20,15 +20,7 @@ The application runs as nine services under Docker Compose.
 | `mock-api` | Flask | Simulates the OpenRouter AI service |
 | `seed` | Backend image | Creates the test data at startup, then exits |
 
-```
-browser ──HTTPS──> web (nginx) ──HTTPS──> backend (Flask) ──TLS──> db (MySQL)
-                                                          ──STARTTLS──> mailpit
-                                                          ──HTTPS──> mock-api
-worker, dispatcher (C++) ──HTTPS──> backend /api/internal
-browser ──HTTPS──> mailpit
-```
-
-nginx answers 404 to `/api/internal` from outside, so only the robots reach those routes. The `seed` service also connects to the database directly, before the backend starts answering.
+The browser talks only to `web` and to Mailpit. `web` serves the interface and forwards every `/api` request to `backend`, which talks to `db`, `mailpit` and `mock-api`. The robots `worker` and `dispatcher` never reach the database. They call `backend` under `/api/internal`, and nginx answers 404 to that path from outside. The `seed` service also connects to the database directly, before the backend starts answering.
 
 ## Certificates and TLS
 
@@ -143,7 +135,7 @@ The tenth failed sign in for an email locks it for 30 minutes, and each new lock
 
 ## Robots
 
-Both robots are the same program, `worker/src/robot.cpp`, and `ROBOT_TASK` chooses `approvals` or `dispatch`. Each one has its own account and API key, sent in the `Authorization` header, so each key can do only its own task. The robots never connect to the database and trust only the authority of the project. After a failed cycle a robot doubles its wait up to 30 seconds. `WORKER_INTERVAL_SECONDS` sets the interval and `LOG_LEVEL` the lowest level of log that is written.
+Both robots are the same program, `worker/src/robot.cpp`, and `ROBOT_TASK` chooses `approvals` or `dispatch`. Each one has its own account and API key, sent in the `Authorization` header, so each key can do only its own task. They trust only the authority of the project. After a failed cycle a robot doubles its wait up to 30 seconds. `WORKER_INTERVAL_SECONDS` sets the interval and `LOG_LEVEL` the lowest level of log that is written.
 
 ## Frontend
 
