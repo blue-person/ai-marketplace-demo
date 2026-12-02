@@ -9,7 +9,7 @@
 - **Integrantes:** Alejandro Buelvas García y John Alexander Pinto Ramos
 - **Caso:** marketplace
 - **Versión entregada:** commit `3803aee`
-- **Fecha:** 2026-12-03
+- **Fecha:** 2026-12-01
 
 ## Cómo levantar la aplicación
 
