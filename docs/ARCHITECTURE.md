@@ -1,48 +1,161 @@
 # Architecture
 
-This document describes how the parts of the system are connected and which part handles each task. It covers the structure of every module. The list of services and the way to start them are in the README.
+This document explains how the parts of the system connect and where each rule lives. The reasons behind the choices are in `DECISIONS.md`.
 
-## Request flow
+The backend is the only source of truth. It applies every business rule, permission and validation, and the interface only shows what the backend answers.
 
-The browser sends every request over HTTPS to `web`, where nginx returns the Vue application and forwards the requests whose path begins with `/api` to the Flask backend over HTTPS. `frontend/nginx.conf` sets the protocols and the security headers of every response, among them the Content Security Policy (CSP), and it leaves the version of nginx out of the `Server` header. The backend applies the business rules, adds `Cache-Control: no-store` to every answer whose path begins with `/api`, errors included, sends emails to Mailpit and calls `mock-api` whenever it needs the AI service.
+## Services
+
+The application runs as nine services under Docker Compose.
+
+| Service | Technology | Task |
+|---|---|---|
+| `certs` | Alpine, OpenSSL | Creates the certificates once before the other services start, then exits |
+| `web` | nginx, Vue 3, Bootstrap 5 | Serves the interface and forwards `/api` to the backend |
+| `backend` | Python 3.13, Flask, gunicorn | Applies the business rules and exposes the REST API |
+| `db` | MySQL 8.4 | Stores the data |
+| `worker` | C++17, libcurl | Approves pending registrations with a complete profile |
+| `dispatcher` | C++17, libcurl | Launches the scheduled executions that are due |
+| `mailpit` | Mailpit | Captures every email, so nothing reaches a real address |
+| `mock-api` | Flask | Simulates the OpenRouter AI service |
+| `seed` | Backend image | Creates the test data at startup, then exits |
 
 ```
-browser -(HTTPS)-> web (nginx) -(HTTPS)-> backend (Flask) -(TLS)-> db (MySQL)
-                                                          -(STARTTLS)-> mailpit (email)
-                                                          -(HTTPS)-> mock-api (AI service)
-worker (C++) -(HTTPS)-> backend /api/internal
-dispatcher (C++) -(HTTPS)-> backend /api/internal
-browser -(HTTPS)-> mailpit
+browser ──HTTPS──> web (nginx) ──HTTPS──> backend (Flask) ──TLS──> db (MySQL)
+                                                          ──STARTTLS──> mailpit
+                                                          ──HTTPS──> mock-api
+worker, dispatcher (C++) ──HTTPS──> backend /api/internal
+browser ──HTTPS──> mailpit
 ```
 
-## Certificates
+nginx answers 404 to `/api/internal` from outside, so only the robots reach those routes. The `seed` service also connects to the database directly, before the backend starts answering.
 
-The service `certs` runs `certs/make-certs.sh` before the other services. It creates a certificate authority and the certificate of each server, deletes the key of the authority and writes the files to one Docker volume for the public certificate of the authority and one volume for each server, so a server mounts only its own key. The list `SERVERS` of the script gives each key to the user id that its service runs as, with read permission for that user only. Before it checks the files, the script gives the existing keys to those users, so a volume of an earlier version keeps its certificates. Inside the containers the authority is `/certs/ca/ca.pem` and the pair of a server is in `/certs/server`. The servers take these files from `frontend/nginx.conf`, `backend/gunicorn.conf.py`, `mock-api/gunicorn.conf.py` and the settings of `db` and `mailpit` in `docker-compose.yml`. The clients read the path of the authority from `TLS_CA_FILE`, except nginx and the healthcheck commands, which name it directly. In the backend, `tls.py` is the only file that knows the module `ssl`, `config.py` sets the TLS options of the database and of the external API, `mail.py` starts TLS before it sends and `external_api.py` refuses an address without TLS. The robot trusts only that authority and stops when the address of the backend does not start with `https://`. The development server of Vite has its own pair in one more volume, and `frontend/vite.config.js` reads it, together with the certificate of the authority, from copies in the project folder, only to serve and not to build.
+## Certificates and TLS
 
-Two parts connect to the database. The backend does it for every request, and the `seed` script does it directly at startup, before the backend begins to answer. The browser also reaches Mailpit on port 8025.
+Every connection uses TLS, and the side that receives a certificate checks both the authority that signed it and the name of the server.
+
+`certs/make-certs.sh` creates a certificate authority, signs one certificate for each of `web`, `backend`, `db`, `mailpit`, `mock-api` and the development server, and then deletes the key of the authority. Each server mounts a volume that holds only its own key, readable only by its user, and the clients mount the certificate of the authority at `/certs/ca/ca.pem`. The set lasts 365 days. On each start the script keeps it when all files exist, match each other and have more than 30 days left, and otherwise creates a new set with a new authority. Running services keep the old files in memory, so after a renewal they need `docker compose up -d --force-recreate`.
+
+| Connection | Protection |
+|---|---|
+| Browser to `web`, port 8443 | HTTPS with TLS 1.2 or 1.3 |
+| `web`, `worker` and `dispatcher` to `backend` | HTTPS with TLS 1.3 |
+| `backend` and `seed` to `db` | TLS 1.3, and MySQL refuses clients without it |
+| `backend` to `mailpit` | SMTP with STARTTLS, and Mailpit refuses mail without it |
+| `backend` to `mock-api` | HTTPS with TLS 1.3 |
+| Browser to Mailpit, port 8025 | HTTPS, published on `127.0.0.1` only |
+| Browser to the development server, port 5173 | HTTPS, on `127.0.0.1` only |
+
+A service that misses a certificate stops with an error and never falls back to plain text. An `EXTERNAL_API_BASE_URL` must start with `https://`. The simulator is verified with the authority of the project, and any other AI service with the public authorities.
+
+The servers read their files in `frontend/nginx.conf`, both `gunicorn.conf.py` files and the settings of `db` and `mailpit` in `docker-compose.yml`. In the backend, `tls.py` is the only file that imports `ssl`.
 
 ## Users of the containers
 
-The services that stay running use accounts without administrator privileges. `backend/Dockerfile` sets the user of `backend` and `seed`, `worker/Dockerfile` the one of both robots, `mock-api/Dockerfile` the one of the simulator and `docker-compose.yml` the one of `mailpit`. `web` uses the unprivileged image of nginx, which listens on the port 8443 inside the container, and `db` runs the database as the user of the MySQL image. The files that these images copy from the project belong to `root` and only `root` can change them. `certs` is the only service that runs as `root`, with the limits that `docker-compose.yml` declares, and it exits before the servers start. A new service with a key needs its user id in the list of the script.
+Every service that stays running uses a fixed user id without root rights, and the files copied into the images belong to root, so no service can change its own program.
 
-## The robots
+| Service | User id | Set in |
+|---|---|---|
+| `backend` and `seed` | 10001 | `backend/Dockerfile` |
+| `mock-api` | 10002 | `mock-api/Dockerfile` |
+| `worker` and `dispatcher` | 10003 | `worker/Dockerfile` |
+| `mailpit` | 10004 | `docker-compose.yml` |
+| `web` | 101 | unprivileged nginx image, listening on 8443 inside the container |
+| `db` | 999 | MySQL image |
 
-The C++ worker does not connect to the database. On a timer it asks the backend for the pending registrations, decides which ones have a complete profile and asks the backend to approve each one. The backend lists only the accounts whose email is verified and refuses to approve any other, so the worker needs no rule about the email. The profile is complete when the organization and the country are present. The robot has an account with the role `bot` and signs in with the API key of that account, which is sent in the `Authorization` header. The key is read from `WORKER_API_KEY`, and the seed stores only its hash. The backend applies the permission policy to every call, so the robot can list the pending registrations and approve the ones with a complete profile, and every other action gets a 403. Each approval is recorded in the audit log with the robot as the actor. An administrator can suspend the account of the robot from the panel, and from then on the backend answers 401 to its key. The interval is set by `WORKER_INTERVAL_SECONDS`. The log lines carry one of the levels `DEBUG`, `INFO`, `WARN` or `ERROR`, and `LOG_LEVEL` sets the lowest one that is written, with `INFO` by default. Warnings and errors go to the error output.
-
-The same program has a second task, which the variable `ROBOT_TASK` chooses, and it has no default value, so a missing or unknown value stops the robot. With the task `dispatch` it runs as the service `dispatcher` once every second. It asks the backend for the ids of the due schedules and asks it to launch each one in turn, with a longer time limit for each launch than for the list. The robot has its own account with the role `dispatcher` and its own key, read from `DISPATCHER_API_KEY` and given to the program as `WORKER_API_KEY`, so each key can do only the task of its robot and the other gets a 403. The robot does not decide what is due, because the backend does it with the clock of MySQL, and it does not know the rules of the schedules. If the robot stops in the middle of a launch, the backend finishes the request anyway, and a new robot does not repeat it because the schedule was already moved forward. After a cycle with a failure, such as a backend that does not answer, a robot doubles its wait up to 30 seconds, and a cycle without failures sets the wait back to the interval. Docker gives the dispatch service 30 seconds to stop, so a launch in progress can finish.
+Only `certs` runs as root, because it must give each key to the user of its server. It keeps only the capabilities `CHOWN` and `DAC_READ_SEARCH`, has no network and exits before the servers start. A new service with a key needs its user id in the list `SERVERS` of `certs/make-certs.sh`.
 
 ## Backend
 
-Each area of the API is a Flask blueprint registered in `backend/app/__init__.py`, and its file is named `routes_<area>.py`. The shared helpers are `config.py`, which reads the environment and `cases/marketplace/case.json`, and `db.py`, which opens one database connection for each request and provides the transactions. They also include `passwords.py`, which hashes and checks passwords, rates how easy a password is to guess and is the only file that knows the hashing library and the estimator, `security.py`, which reads the signed in account from the database on each request, checks API keys, provides the `login_required` and `api_key_required` decorators and `read_json_object`, which reads the body of a request as an object, `rbac.py`, which holds the permission policy and is the only file that knows the authorization library, `mail.py` for email, `tls.py` for the verification of the servers it calls and `external_api.py` for the AI service. The registration module adds `registration.py`, which holds the approval, the rejection, the referral bonus and the profile check, `api_keys.py`, which creates and hashes the keys, `email_address.py` and `countries.py`, which are the only files that know the validation libraries, `accounts.py`, which lists the accounts, suspends or reactivates them and keeps at least one active administrator, `audit.py`, which writes and reads the audit log and is the only file that knows the table `audit_events`, and `routes_admin.py` for the administrator panel and the audit route. The catalog adds `agents.py`, which validates a publication, saves it as pending, approves or rejects it and lists the agents, `routes_agents.py` for the catalog routes of the signed in people and `money.py`, which turns an amount of the request into a `Decimal` and is shared by the transfers and the prices. The routes that review agents are in `routes_admin.py`, next to the ones that review registrations. The sign in limit adds `login_throttle.py`, which counts the attempts, closes and removes the locks and is the only file that knows the table `login_throttle`. The sessions add `sessions.py`, which creates, renews and closes them and is the only file that knows the table `sessions`. The change of password adds `credentials.py`, which replaces the hash only while it is the one that was checked, cancels the recovery links, replaces the sessions and writes the event in one transaction, and the route `POST /api/auth/change-password` in `routes_auth.py`. The recovery of the password adds `recovery.py`, which also sends the warning of a lock after the attempt that closed it, in the background and at most once an hour for each account, and creates the link for an account that qualifies, shows the account of a valid link without spending it and spends the link, replaces the password, the sessions and the lock in one transaction, and `background.py`, which runs the work that no answer waits for in two threads with the app context of the request. The emails of `mail.py` and the requests for a link use it. `registration.py` also sends the email to a person who tries to sign in with the right password while the account is pending, in the background and at most once an hour for each account. The email checks add `email_tokens.py`, which creates, accepts and cancels the one time links and is the only file that knows the table `email_tokens`, and `verification.py`, which sends the verification link, marks the email as verified and sends a new link on request. The links are built from `PUBLIC_URL` in `config.py` and never from the request. `mail.py` sends the emails of the public routes in a thread with `send_later`, after the commit, and `registration.py` writes the notice that goes to the owner of an email that someone tried to register again. The execution of agents adds `executions.py`, which holds the charge, the payment, the refund and the history, and `routes_executions.py` for its routes. The schedules add `schedules.py`, which validates a schedule, creates, pauses, resumes and cancels it, lists the due ones and launches them, and is the only file that knows the table `scheduled_executions`, and `routes_schedules.py` for the routes of the owners. The routes of the dispatch robot are in `routes_internal.py` and the ones of the administrators are in `routes_admin.py`. The function `key_or_session_required` of `security.py` lets the same route accept an API key or a session. The function `reject_forged_request` of the same file runs before each request and asks the ones that change data without a bearer key for the header `X-Requested-With` and a JSON body, and the decorator `script_header_required` asks the same header of a session on the two reads that write. The routes under `/api/internal` in `routes_internal.py` are only for the robots, and nginx answers 404 to them from outside. Finally, `seed.py` stops when the password of an administrator in the environment is easy to guess, before it opens the database, and then creates the admin, the test accounts and two pending registrations, and prints the API key of each active account.
+Each area of the API is a Flask blueprint in `backend/app/routes_<area>.py`, registered in `__init__.py`. The routes read the request, call a module that holds the rules and return the answer.
+
+| Module | Task |
+|---|---|
+| `config.py` | Reads the environment and `cases/marketplace/case.json` |
+| `db.py` | One connection per request, `transaction()` and `retry_on_deadlock` |
+| `security.py` | Reads the signed in account, checks API keys, the decorators and the check against forged requests |
+| `rbac.py` | The permission policy, written with Cadurso |
+| `passwords.py` | Hashing, password rules and the strength estimator |
+| `sessions.py` | Server sessions with their limits of time |
+| `login_throttle.py` | Failed sign in counter and locks |
+| `credentials.py` | Change of password |
+| `recovery.py` | Password recovery and the warning of a lock |
+| `email_tokens.py` | One-time links sent by email |
+| `verification.py` | Email verification |
+| `registration.py` | Profile check, approval, rejection and referral bonus |
+| `api_keys.py` | Creation and hashing of API keys |
+| `accounts.py` | Account listing, suspension and the rule of one active administrator |
+| `agents.py` | Publication, review and listing of agents |
+| `executions.py` | Charge, payment, refund and history of executions |
+| `schedules.py` | Validation, state changes and launch of schedules |
+| `money.py` | Parsing of amounts and the revenue split |
+| `audit.py` | Writing and reading the audit log |
+| `mail.py` | Sending email |
+| `background.py` | Runs work that no answer waits for, in a thread with the app context |
+| `external_api.py` | Calls to the AI service |
+| `tls.py` | TLS settings of the clients |
+| `email_address.py`, `countries.py` | Validation of emails and countries |
+| `seed.py` | Test data, run by the `seed` service |
+
+Each external library is imported by one module only, so replacing it means replacing that module. For example `argon2` and `zxcvbn` live in `passwords.py`, `cadurso` in `rbac.py`, `smtplib` in `mail.py` and `requests` in `external_api.py`. In the same way each table that needs special care is known by one module only, such as `audit_events` in `audit.py`, `sessions` in `sessions.py` and `email_tokens` in `email_tokens.py`.
+
+Every request that changes data passes `reject_forged_request` in `security.py`, which asks for the header `X-Requested-With` and a JSON body unless the request carries a `Bearer` key. Every answer under `/api/` gets `Cache-Control: no-store`. Emails are sent after the commit, and the work of the password recovery and of the notices runs in `background.py` after the answer.
 
 ## Data
 
-The table `accounts` stores the name, email, password hash, role, status and balance of each user. The status can be `pending`, `active`, `rejected` or `suspended`. At registration it is set to `pending` when the role requires approval in `case.json` and to `active` otherwise. The admin panel and the robot change it afterwards through `registration.py`, which also creates its referral code and its API key. An administrator can also move an account between `active` and `suspended`. The table `agents` holds the catalog. Its status can be `pending`, `approved` or `rejected`, a developer cannot repeat a name, the database refuses a price that is not greater than zero and only a rejected agent has a reason, which is a key of the list in `agents.py`. A review is one `UPDATE` that applies only to a pending agent, so two decisions at the same time give one answer and one 409. The test endpoint is stored and shown to the owner and the administrators, and the backend does not call it. The decision "The test endpoint of an agent is stored and never called" of `DECISIONS.md` gives the reasons. The tables `transfers` and `ledger_entries` hold the credit transfers and the append-only list of every balance change. Balances and ledger amounts have four decimals, while prices have two, so the split of a price in 80 and 20 percent is exact. The table `login_throttle` holds one row for each email that failed, with the hash of the email, the failures, the lock level and the end of the lock, and it has rows for emails without an account on purpose. The table `sessions` holds the hash of the random token of each session, its account, the last request and the moment it was closed. Each request that has a session renews it with one `UPDATE` that also checks the limits of inactivity and of total time, so a session that expired cannot be renewed. The table `executions` holds each run with its idempotency key, the prompt, the answer, the cost, the two shares and its status, which is `pending`, `completed` or `failed`. An execution is charged and saved as pending in one transaction, the AI service is called outside of any transaction and the result is saved in a second one that pays the developer and the platform or refunds the user. Each of those closing steps is an `UPDATE` or a `SELECT ... FOR UPDATE` that applies only to a pending execution, so a payment and a refund cannot both happen. A pending execution that is older than two minutes is refunded when its owner reads the history or runs another agent. The table `scheduled_executions` holds one row for each schedule with its kind, its interval or its threshold and cooldown, its status, the time of its next launch, the count of failures in a row and the result of the last launch. The database checks that each kind has only its own fields, that the limits of the intervals are respected and that a paused schedule has a reason. A launch is claimed by locking the row of the account and then the row of the schedule, in that order, and by moving the next time forward in the same transaction. The agent runs after that transaction, and its result is saved in another one that also pauses the schedule at the third failure in a row. The account with the role `system` receives its share and a trigger of the database refuses to change its status or role. The table `audit_events` is only appended to and records who did what, when and on which account, with the old and the new values when something changed. It is written in the same transaction as the action it describes, except for refusals, sign ins, sign outs and invalid API keys, which have no action to share a transaction with and are written in a short one of their own. An administrator reads it in the tab Audit log of the panel through `GET /api/admin/audit`. The backend connects to MySQL as the user `app`, which `database/init/99-app-user.sh` creates with privileges table by table, and that user cannot update or delete rows of `audit_events`, `ledger_entries` or `transfers`. The decision "An audit log and a MySQL user with limited privileges" of `DECISIONS.md` gives the reasons. New tables go in numbered files in `database/init`, and those files run only when the database volume is created.
+The tables are created by the numbered files in `database/init`, which run only when the database volume is new.
 
-Every write goes through `transaction()` in `db.py`, which commits at the end of the block and rolls back on any error. A function that can meet a deadlock is wrapped with `retry_on_deadlock`. The reasons are in the decision "Transaction helper, retries and credit transfers" of `DECISIONS.md`.
+| Table | Content |
+|---|---|
+| `accounts` | Name, email, password hash, role, status, balance and profile. The status is `pending`, `active`, `rejected` or `suspended` |
+| `api_keys` | The hash of the one valid key of each account |
+| `transfers` | Credit transfers between accounts |
+| `ledger_entries` | Every change of balance, only appended to |
+| `agents` | The catalog, with status `pending`, `approved` or `rejected` |
+| `executions` | Each run of an agent with its idempotency key, prompt, answer, cost and shares |
+| `scheduled_executions` | Each schedule with its kind, interval or threshold, status and next launch |
+| `audit_events` | Who did what, when and on which account, only appended to |
+| `login_throttle` | Failed sign in count and lock of each email, also for emails without an account |
+| `sessions` | The hash of the token of each session with its last use |
+| `email_tokens` | The hash of each link sent by email, with its purpose and expiry |
+
+Every write goes through `transaction()` in `db.py`, which commits at the end of the block and rolls back on any error. Balances and ledger amounts have four decimals and prices have two. Each balance equals the sum of its ledger entries, and a `CHECK` keeps it from going negative.
+
+The backend connects as the MySQL user `app`, created by `database/init/99-app-user.sh` with grants table by table. That user can only read and append to `transfers`, `ledger_entries` and `audit_events`. A new table needs its line in that script.
+
+## Main flows
+
+### Registration and approval
+
+A sign up creates a `pending` account and sends a verification link. The answer is the same for an email that already has an account, whose owner receives a notice instead. The `worker` robot asks `/api/internal/registrations` for the pending accounts with a verified email, approves those with an organization and a country, and leaves the rest for an administrator. The approval activates the account, creates its API key, sends it by email and pays the referral bonus, all in one transaction.
+
+### Execution of an agent
+
+A developer or a company runs an approved agent with its API key or its session, and sends an `Idempotency-Key` header. The price is charged and the execution saved as `pending` in one transaction. The AI service is called after the commit. A second transaction pays 80 percent to the developer and 20 percent to the platform, or refunds the price if the service failed. An execution that stays pending for two minutes is refunded the next time its owner reads the history or runs an agent. A developer runs the own agents for free.
+
+### Scheduled executions
+
+A schedule is recurring, every 5 minutes to 30 days, or conditional, when the balance is above a threshold with at least 10 minutes between launches. Every second the `dispatcher` robot asks the backend for the due schedules and asks it to launch each one. The robot holds no rules. The backend locks the account and the schedule, checks that it is still due, moves its next time forward and only then runs the agent with the same function as a normal execution. After three failures in a row the schedule pauses itself. The owner pauses, resumes and cancels it, and an administrator can pause or cancel any schedule but cannot read its prompt.
+
+### Sign in, sessions and passwords
+
+The tenth failed sign in for an email locks it for 30 minutes, and each new lock doubles up to 24 hours. The owner of a locked account receives an email, at most once an hour, with a link to recover the password, which works during a lock. A session ends after 15 minutes without requests or 8 hours after the sign in. The pages for visitors do not open while a session is open, and offer to sign out first.
+
+## Robots
+
+Both robots are the same program, `worker/src/robot.cpp`, and `ROBOT_TASK` chooses `approvals` or `dispatch`. Each one has its own account and API key, sent in the `Authorization` header, so each key can do only its own task. The robots never connect to the database and trust only the authority of the project. After a failed cycle a robot doubles its wait up to 30 seconds. `WORKER_INTERVAL_SECONDS` sets the interval and `LOG_LEVEL` the lowest level of log that is written.
 
 ## Frontend
 
-The Vue application is in `frontend/src`. Each page is a file in `views`, and the tab Agents of the administrator panel is the component `AdminAgents.vue`, the tab Executions is `AdminExecutions.vue` and the form with the history is `ExecutionsView.vue`, the page of the schedules is `SchedulesView.vue`, the tab Schedules of the panel is `AdminSchedules.vue`, and `api.js` calls a function set in `main.js` when the server answers 401 so the interface goes to the sign in page, the routes are defined in `router/index.js` and `api.js` wraps the calls to the backend and sends the header `X-Requested-With` on each one. The signed in user is kept in the browser by `session.js`, which asks the backend about that user when the application loads, because the session cookie cannot be read by scripts. The views show the values that come from users with the interpolation of Vue, which treats them as text.
+The Vue application lives in `frontend/src`. Each page is a file in `views`, the routes are in `router/index.js` and `api.js` wraps every call to the backend and adds `X-Requested-With`. The session cookie is `HttpOnly`, so `session.js` asks the backend which account is signed in. The views insert data from users as text, never as HTML.
 
-This description matches the code today and has to be revised whenever a module is added.
+For changes with hot reload, `npm run dev` serves the interface at `https://127.0.0.1:5173` and forwards `/api` to the running application. It needs three files in the project folder, copied while the application runs, and they must be copied again after the certificates change.
+
+```bash
+docker compose cp web:/certs/ca/ca.pem ca.pem
+docker compose cp certs:/certs/servers/dev/cert.pem dev-cert.pem
+docker compose cp certs:/certs/servers/dev/key.pem dev-key.pem
+cd frontend && npm ci && npm run dev
+```
+
+Git, the images and the delivery ZIP leave out every file that ends in `.pem`.
