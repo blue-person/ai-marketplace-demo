@@ -4,11 +4,11 @@
 ALTER TABLE accounts ADD COLUMN email_verified_at TIMESTAMP NULL;
 
 -- Only the hash of each token is stored, like the sessions and the API keys
--- The two notice purposes hold a row that nobody receives, so the cooldown of an email that sends no link is kept in one place
+-- The notice purposes hold a row that nobody receives, so the cooldown of an email that sends no link is kept in one place
 CREATE TABLE email_tokens (
     token_hash  CHAR(64)        NOT NULL PRIMARY KEY,
     account_id  BIGINT UNSIGNED NOT NULL,
-    purpose     ENUM('verify_email', 'reset_password', 'registration_notice', 'lock_notice') NOT NULL,
+    purpose     ENUM('verify_email', 'reset_password', 'registration_notice', 'lock_notice', 'pending_notice') NOT NULL,
     created_at  TIMESTAMP(3)    NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     expires_at  TIMESTAMP(3)    NOT NULL,
     -- Set by the one statement that accepts the token, so a second use finds it already taken

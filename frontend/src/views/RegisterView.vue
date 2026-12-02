@@ -73,12 +73,15 @@ async function register() {
 			</div>
 			<div class="mb-3">
 				<label class="form-label" for="country">Country (optional)</label>
-				<select id="country" v-model="form.country" class="form-select">
+				<select id="country" v-model="form.country" class="form-select" aria-describedby="profile_hint">
 					<option value="">Select a country</option>
 					<option v-for="country in countries" :key="country.code" :value="country.code">
 						{{ country.name }}
 					</option>
 				</select>
+				<div id="profile_hint" class="form-text">
+					If you leave the organization and the country empty, your account will take longer to be ready.
+				</div>
 			</div>
 			<div class="mb-3">
 				<label class="form-label" for="referral_code">Referral code (optional)</label>

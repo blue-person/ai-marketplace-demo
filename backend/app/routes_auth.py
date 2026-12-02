@@ -17,7 +17,13 @@ from .passwords import (
 	verify_password,
 )
 from .rbac import CHANGE_PASSWORD, SIGN_IN, Actor, can, require
-from .registration import MAX_NAME_LENGTH, find_referrer_id, is_valid_organization, notify_existing_owner
+from .registration import (
+	MAX_NAME_LENGTH,
+	find_referrer_id,
+	is_valid_organization,
+	notify_existing_owner,
+	notify_pending_account,
+)
 from .security import current_actor, current_user, login_required, read_json_object
 
 # Blueprint of the auth routes
@@ -231,6 +237,9 @@ def login():
 	# The audit log tells an administrator that the password was right and the account cannot sign in
 	if not _may_sign_in(account):
 		_record_login_failure(account, email, "not_allowed", reservation)
+
+		# Only the person who knows the password gets the email, so nobody else can fill the inbox of the owner
+		notify_pending_account(account["email"])
 		return jsonify(error=LOGIN_ERROR), 401
 
 	# Replace the stored hash when it was made with older settings

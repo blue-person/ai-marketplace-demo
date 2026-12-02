@@ -12,12 +12,14 @@ LIFETIME_SECONDS = {
 	"reset_password": 10 * 60,
 	"registration_notice": 60 * 60,
 	"lock_notice": 60 * 60,
+	"pending_notice": 60 * 60,
 }
 COOLDOWN_SECONDS = {
 	"verify_email": 60,
 	"reset_password": 60,
 	"registration_notice": 60 * 60,
 	"lock_notice": 60 * 60,
+	"pending_notice": 60 * 60,
 }
 
 

@@ -115,6 +115,7 @@ def test_a_notice_is_reserved_only_when_the_cooldown_allows_it():
 	assert email_tokens.claim_notice(FakeTx(recent={"found": 1}), 7, "registration_notice") is False
 	assert email_tokens.COOLDOWN_SECONDS["registration_notice"] == 3600
 	assert email_tokens.COOLDOWN_SECONDS["lock_notice"] == 3600
+	assert email_tokens.COOLDOWN_SECONDS["pending_notice"] == 3600
 	assert email_tokens.COOLDOWN_SECONDS["verify_email"] == 60
 
 

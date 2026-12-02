@@ -4,7 +4,7 @@ from decimal import Decimal
 from flask import current_app
 
 # Import modules
-from . import audit, email_tokens, mail
+from . import audit, background, email_tokens, mail
 from .api_keys import NewApiKey, new_api_key
 from .countries import is_valid_country
 from .db import query, retry_on_deadlock, transaction
@@ -17,6 +17,7 @@ MIN_ORGANIZATION_LENGTH = 2
 MAX_ORGANIZATION_LENGTH = 100
 REFERRAL_CODE_BYTES = 8
 NOTICE_PURPOSE = "registration_notice"
+PENDING_PURPOSE = "pending_notice"
 APPROVED = "approved"
 NOT_PENDING = "not_pending"
 EMAIL_NOT_VERIFIED = "email_not_verified"
@@ -241,3 +242,48 @@ def notify_existing_owner(email: str) -> None:
 	name = _claim_notice(email)
 	if name is not None:
 		mail.send_later(email, "You already have an account", _owner_message(name))
+
+
+# Reserve the notice for an account that is still pending, once an hour, and return its name and whether its email is verified
+@retry_on_deadlock
+def _claim_pending_notice(email: str) -> tuple | None:
+	with transaction() as tx:
+		account = tx.query(
+			"SELECT id, name, status, email_verified_at FROM accounts WHERE email = %s FOR UPDATE", (email,), one=True
+		)
+		if account is None or account["status"] != "pending":
+			return None
+		if not email_tokens.claim_notice(tx, account["id"], PENDING_PURPOSE):
+			return None
+		audit.record(tx, "pending_notice_sent", "success", account["id"], account["id"])
+		return account["name"], account["email_verified_at"] is not None
+
+
+# Build the text for a person whose account is not active yet, which depends on the verification of the email
+def _pending_message(name: str, verified: bool) -> str:
+	if verified:
+		step = "Your email is verified, so the only thing left is the approval of your account."
+	else:
+		step = (
+			"Your email is not verified yet. Please open the link of the verification email that we sent you, "
+			f"or ask for a new one at {current_app.config['PUBLIC_URL']}/verify."
+		)
+	return (
+		f"Hello {name},\n\n"
+		"We noticed that you tried to sign in, but your account is still pending and cannot be used yet.\n\n"
+		f"{step} Requests without an organization and a country take longer to review.\n\n"
+		"We will send you an email as soon as your account is approved. After that you can sign in with the same password."
+	)
+
+
+# Reserve the notice and send it, in a thread so the answer of the sign in stays the same
+def _send_pending_notice(email: str) -> None:
+	claimed = _claim_pending_notice(email)
+	if claimed is not None:
+		name, verified = claimed
+		mail.send(email, "Your account is still pending", _pending_message(name, verified))
+
+
+# Tell a person with the right password that the account is still pending, at most once an hour
+def notify_pending_account(email: str) -> None:
+	background.run_later(_send_pending_notice, email)

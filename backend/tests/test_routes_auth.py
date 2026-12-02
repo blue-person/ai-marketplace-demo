@@ -108,6 +108,7 @@ def _login_client(monkeypatch, account=ACCOUNT, seconds_left=None, password_ok=T
 	monkeypatch.setattr(auth.sessions, "start", lambda account_id: calls.append(("start", account_id)) or "tok")
 	monkeypatch.setattr(auth.audit, "record_alone", lambda *args, **kwargs: calls.append(("audit", args[0])))
 	monkeypatch.setattr(auth.recovery, "warn_of_lock", lambda email, seconds: calls.append(("warn", email, seconds)))
+	monkeypatch.setattr(auth, "notify_pending_account", lambda email: calls.append(("pending", email)))
 	return calls, _client()
 
 
@@ -545,3 +546,25 @@ def test_the_verification_email_of_a_new_account_gets_its_status(monkeypatch):
 	calls = _fake_signup(monkeypatch, duplicate=False)
 	_register()
 	assert calls["links"][0][3] == "pending"
+
+
+# A person with the right password and a pending account gets the email and the same answer as any failure
+def test_a_pending_account_with_the_right_password_gets_the_email(monkeypatch):
+	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"})
+	response = client.post("/api/auth/login", json=_credentials())
+	assert response.status_code == 401
+	assert response.get_json() == {"error": "Incorrect email or password."}
+	assert ("pending", STORED_EMAIL) in calls
+
+
+# A wrong password, an unknown email and an active account send nothing
+def test_no_pending_email_without_the_right_password_or_for_an_active_account(monkeypatch):
+	calls, client = _login_client(monkeypatch, account={**ACCOUNT, "status": "pending"}, password_ok=False)
+	assert client.post("/api/auth/login", json=_credentials()).status_code == 401
+	assert "pending" not in [name for name, *_ in calls]
+	calls, client = _login_client(monkeypatch, account=None)
+	assert client.post("/api/auth/login", json=_credentials("nobody@marketplace.test")).status_code == 401
+	assert "pending" not in [name for name, *_ in calls]
+	calls, client = _login_client(monkeypatch)
+	assert client.post("/api/auth/login", json=_credentials()).status_code == 200
+	assert "pending" not in [name for name, *_ in calls]

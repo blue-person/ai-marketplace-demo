@@ -21,6 +21,7 @@ ACTIONS = {
 	"authz_fail": "authz",
 	"user_created": "registration",
 	"registration_duplicate": "registration",
+	"pending_notice_sent": "registration",
 	"registration_approved": "registration",
 	"registration_rejected": "registration",
 	"account_suspended": "account",

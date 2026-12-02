@@ -196,3 +196,49 @@ def test_the_panel_list_tells_whether_the_email_is_verified(monkeypatch):
 	listed = registration.pending_registrations()
 	assert [row["email_verified"] for row in listed] == [True, False]
 	assert all(isinstance(row["email_verified"], bool) for row in listed)
+
+
+# A pending account gets the notice once an hour and the attempt is written in the audit log
+def _pending_use(monkeypatch, account, allowed=True):
+	events, sent = _use_notice(monkeypatch, NoticeTx(account))
+	monkeypatch.setattr(registration.email_tokens, "claim_notice", lambda _tx, account_id, purpose: allowed)
+	monkeypatch.setattr(registration.mail, "send", lambda *args: sent.append(args))
+	monkeypatch.setattr(registration.background, "run_later", lambda function, *args: function(*args))
+	return events, sent
+
+
+# The email of a pending account with a verified email says that only the approval is left
+def test_the_pending_notice_of_a_verified_account(monkeypatch):
+	events, sent = _pending_use(
+		monkeypatch, {"id": 7, "name": "Ana", "status": "pending", "email_verified_at": "2026-12-01"}
+	)
+	with _app().app_context():
+		registration.notify_pending_account("ana@marketplace.test")
+	assert events == ["pending_notice_sent"]
+	assert sent[0][:2] == ("ana@marketplace.test", "Your account is still pending")
+	body = sent[0][2]
+	assert "only thing left is the approval" in body and "take longer to review" in body
+	assert "robot" not in body.lower() and "verify" not in body.lower().replace("verified", "")
+
+
+# The email of a pending account with an unverified email asks for the verification first
+def test_the_pending_notice_of_an_unverified_account(monkeypatch):
+	_, sent = _pending_use(monkeypatch, {"id": 7, "name": "Ana", "status": "pending", "email_verified_at": None})
+	with _app().app_context():
+		registration.notify_pending_account("ana@marketplace.test")
+	assert "not verified yet" in sent[0][2] and "https://site.test/verify" in sent[0][2]
+
+
+# Nothing is sent for an account that is not pending, that does not exist or that was told within the hour
+def test_no_pending_notice_when_it_does_not_apply(monkeypatch):
+	for account, allowed in (
+		(None, True),
+		({"id": 7, "name": "Ana", "status": "active", "email_verified_at": "x"}, True),
+		({"id": 7, "name": "Ana", "status": "suspended", "email_verified_at": "x"}, True),
+		({"id": 7, "name": "Ana", "status": "pending", "email_verified_at": "x"}, False),
+	):
+		events, sent = _pending_use(monkeypatch, account, allowed)
+		with _app().app_context():
+			registration.notify_pending_account("ana@marketplace.test")
+		assert sent == [], account
+		assert events == [] or not allowed
