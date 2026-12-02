@@ -2,7 +2,7 @@
 from flask import Blueprint, abort, current_app, jsonify, session
 
 # Import modules
-from . import audit, login_throttle, mail, sessions
+from . import audit, credentials, email_tokens, login_throttle, mail, recovery, sessions, verification
 from .countries import is_valid_country
 from .db import DuplicateError, query, retry_on_deadlock, transaction
 from .email_address import InvalidEmailError, normalize_email
@@ -13,11 +13,12 @@ from .passwords import (
 	hash_password,
 	is_acceptable_password,
 	needs_rehash,
+	required_score,
 	verify_password,
 )
-from .rbac import SIGN_IN, Actor, can
-from .registration import MAX_NAME_LENGTH, find_referrer_id, is_valid_organization
-from .security import current_user, login_required, read_json_object
+from .rbac import CHANGE_PASSWORD, SIGN_IN, Actor, can, require
+from .registration import MAX_NAME_LENGTH, find_referrer_id, is_valid_organization, notify_existing_owner
+from .security import current_actor, current_user, login_required, read_json_object
 
 # Blueprint of the auth routes
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
@@ -26,11 +27,13 @@ bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 LOGIN_ERROR = "Incorrect email or password."
 SECONDS_PER_MINUTE = 60
 MAX_EMAIL_LENGTH = 254
+MAX_TOKEN_LENGTH = 100
+INVALID_LINK = "The link is not valid or has expired."
 
 
-# Insert the account in one transaction and repeat it after a deadlock
+# Insert the account and its verification token in one transaction and repeat it after a deadlock
 @retry_on_deadlock
-def _create_account(values: tuple, details: dict) -> int:
+def _create_account(values: tuple, details: dict) -> str:
 	with transaction() as tx:
 		account_id = tx.insert(
 			"INSERT INTO accounts (name, email, password_hash, role, status, organization, country, referred_by) "
@@ -38,7 +41,7 @@ def _create_account(values: tuple, details: dict) -> int:
 			values,
 		)
 		audit.record(tx, "user_created", "success", None, account_id, details=details)
-		return account_id
+		return email_tokens.issue(tx, account_id, verification.PURPOSE)
 
 
 # Replace the stored hash in one transaction and repeat it after a deadlock
@@ -46,6 +49,13 @@ def _create_account(values: tuple, details: dict) -> int:
 def _replace_hash(account_id: int, password_hash: str) -> None:
 	with transaction() as tx:
 		tx.execute("UPDATE accounts SET password_hash = %s WHERE id = %s", (password_hash, account_id))
+
+
+# Record the lock that a failed attempt closed and warn the owner of the account
+def _announce_lock(reservation, email: str, account_id: int | None) -> None:
+	login_throttle.record_lock(reservation, email, account_id)
+	if reservation.closed_level is not None:
+		recovery.warn_of_lock(email, reservation.closed_seconds)
 
 
 # Record a failed login with the account when it exists and with the typed email when it does not
@@ -61,7 +71,7 @@ def _record_login_failure(account: dict | None, email: str, reason: str, reserva
 
 	# The lock that this failed attempt closed is recorded after it
 	if reservation is not None:
-		login_throttle.record_lock(reservation, email, account["id"] if account else None)
+		_announce_lock(reservation, email, account["id"] if account else None)
 
 
 # Answer for an email that is locked with the time that is left and the header that browsers and clients read
@@ -134,25 +144,47 @@ def register():
 	# The account needs approval only when its role requires it in case.json
 	status = "pending" if roles[role]["requires_approval"] else "active"
 
-	# The unique key on the email decides which of two simultaneous sign ups wins
-	try:
-		_create_account(
-			(name, email, hash_password(password), role, status, organization, country, referrer_id),
-			{"role": role, "status": status, "referred_by": referrer_id},
-		)
-	except DuplicateError:
-		return jsonify(error="The email is already registered."), 409
-
-	# Pick the message that matches the approval status
+	# Pick the message that matches the approval status, the same for an email that is new and one that is not
 	text = (
 		"Your account was created and is pending approval."
 		if status == "pending"
 		else "Your account was created and you can now sign in."
 	)
+	answer = jsonify(message=f"{text} Check your email to verify your address.")
 
-	# The account is kept even when the email cannot be sent
-	mail.send(email, "Registration received", f"Hello {name}. {text}")
-	return jsonify(message=text), 201
+	# The unique key on the email decides which of two simultaneous sign ups wins and the others get the same answer
+	try:
+		token = _create_account(
+			(name, email, hash_password(password), role, status, organization, country, referrer_id),
+			{"role": role, "status": status, "referred_by": referrer_id},
+		)
+	except DuplicateError:
+		notify_existing_owner(email)
+	else:
+		verification.send_link(name, email, token, f"{text} ")
+	return answer, 201
+
+
+# Accept the link of the verification email and mark the address as verified
+@bp.post("/verify-email")
+def verify_email():
+	data = read_json_object()
+	token = str(data.get("token", ""))
+	if not token or len(token) > MAX_TOKEN_LENGTH or not verification.verify_email(token):
+		abort(400, description=INVALID_LINK)
+	return jsonify(message="Your email was verified.")
+
+
+# Send a new verification link and answer the same whether or not the account exists
+@bp.post("/resend-verification")
+def resend_verification():
+	data = read_json_object()
+	try:
+		email = normalize_email(str(data.get("email", "")))
+	except InvalidEmailError as error:
+		abort(400, description=str(error))
+	verification.resend_link(email)
+	return jsonify(message="If the address needs a link, a new one was sent.")
 
 
 # Check the credentials and start a session
@@ -230,6 +262,95 @@ def logout():
 		sessions.end(session["sid"])
 	session.clear()
 	return jsonify(message="Signed out.")
+
+
+# Send a recovery link and answer the same whether or not the account exists
+@bp.post("/forgot-password")
+def forgot_password():
+	data = read_json_object()
+	try:
+		email = normalize_email(str(data.get("email", "")))
+	except InvalidEmailError as error:
+		abort(400, description=str(error))
+	recovery.request_reset(email)
+	return jsonify(message="If the address belongs to an account, an email with a link was sent.")
+
+
+# Choose a new password with the link of the recovery email and start no session
+@bp.post("/reset-password")
+def reset_password():
+	data = read_json_object()
+	token = str(data.get("token", ""))
+	new_password = str(data.get("new_password", ""))
+	account = recovery.find_account(token) if token and len(token) <= MAX_TOKEN_LENGTH else None
+	if account is None:
+		abort(400, description=INVALID_LINK)
+
+	# A password that is refused leaves the link alive, so the person can try again
+	if not is_acceptable_password(new_password):
+		abort(400, description=PASSWORD_RULES)
+	weakness = find_weakness(new_password, account["name"], account["email"], min_score=required_score(account["role"]))
+	if weakness:
+		abort(400, description=weakness)
+	account = recovery.reset_password(token, hash_password(new_password))
+	if account is None:
+		abort(400, description=INVALID_LINK)
+	mail.send_later(
+		account["email"],
+		"Your password was reset",
+		f"Hello {account['name']}. The password of your account was reset with the link of an email and every session "
+		"was closed. If it was not you, reset it again from the sign in page.",
+	)
+	return jsonify(message="Your password was reset. Sign in with the new one.")
+
+
+# Record a failed attempt to change the password and the lock that it closed
+def _record_password_failure(user: dict, reservation) -> None:
+	audit.record_alone(
+		"password_change_fail", "failure", user["id"], user["id"], None, {"reason": "wrong_current_password"}
+	)
+	_announce_lock(reservation, user["email"], user["id"])
+
+
+# Change the password of the signed in user after checking the current one
+@bp.post("/change-password")
+@login_required
+def change_password():
+	require(current_actor(), CHANGE_PASSWORD)
+	user = current_user()
+	data = read_json_object()
+	current_password = str(data.get("current_password", ""))
+	new_password = str(data.get("new_password", ""))
+
+	# The new password follows the rules of the sign up, with a higher score for an administrator
+	if not is_acceptable_password(new_password):
+		abort(400, description=PASSWORD_RULES)
+	weakness = find_weakness(new_password, user["name"], user["email"], min_score=required_score(user["role"]))
+	if weakness:
+		abort(400, description=weakness)
+
+	# The attempt shares the counter of the sign in, so a stolen session cannot guess the current password
+	reservation = login_throttle.reserve_attempt(user["email"])
+	if reservation.seconds_left is not None:
+		return _locked_response(reservation.seconds_left)
+	stored_hash = query("SELECT password_hash FROM accounts WHERE id = %s", (user["id"],), one=True)["password_hash"]
+	if len(current_password) > MAX_PASSWORD_LENGTH or not verify_password(stored_hash, current_password):
+		_record_password_failure(user, reservation)
+		abort(403, description="The current password is not correct.")
+	new_session = credentials.change_password(user["id"], stored_hash, hash_password(new_password))
+	if new_session is None:
+		abort(409, description="The password changed while this request was running. Try again.")
+
+	# Every other session is closed and this browser receives a new one
+	login_throttle.clear(user["email"])
+	session["sid"] = new_session
+	mail.send_later(
+		user["email"],
+		"Your password was changed",
+		f"Hello {user['name']}. The password of your account was changed and every session was closed. "
+		"If it was not you, ask for a new password from the sign in page right away.",
+	)
+	return jsonify(message="Your password was changed. The other sessions were closed.")
 
 
 # Return the account of the signed in user

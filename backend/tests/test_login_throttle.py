@@ -177,3 +177,10 @@ def test_locks_of_returns_the_end_of_each_lock_by_email(monkeypatch):
 		login_throttle, "query", lambda sql, params=(), one=False: [{"email_hash": KEY, "locked_until": "later"}]
 	)
 	assert login_throttle.locks_of([EMAIL, "other@x.test"]) == {EMAIL: "later"}
+
+
+# The counter can be cleared inside a transaction that someone else opened
+def test_clear_in_deletes_the_counter_in_the_given_transaction():
+	tx = FakeTx()
+	login_throttle.clear_in(tx, EMAIL)
+	assert tx.executed == [("DELETE FROM login_throttle WHERE email_hash = %s", (KEY,))]

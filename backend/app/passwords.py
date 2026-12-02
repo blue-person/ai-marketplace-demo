@@ -48,6 +48,11 @@ def _as_sentence(text: str) -> str:
 	return text.rstrip(". ") + "."
 
 
+# Minimum score of the estimator for the role, higher for an administrator
+def required_score(role: str) -> int:
+	return ADMIN_MIN_PASSWORD_SCORE if role == "admin" else MIN_PASSWORD_SCORE
+
+
 # Return why the password is too easy to guess or None, and the words of the account count as guesses too
 def find_weakness(password: str, *account_texts: str, min_score: int = MIN_PASSWORD_SCORE) -> str | None:
 	words = [word for text in account_texts for word in WORD_SEPARATORS.split(text) if word]

@@ -50,3 +50,11 @@ def test_nothing_is_sent_without_starttls(monkeypatch):
 	sent, calls = _send(monkeypatch, offers_starttls=False)
 	assert sent is False
 	assert calls == []
+
+
+# The email goes out through the background thread and the call returns at once
+def test_send_later_hands_the_email_to_the_background(monkeypatch):
+	seen = []
+	monkeypatch.setattr(mail.background, "run_later", lambda function, *args: seen.append((function, args)) or "future")
+	assert mail.send_later("someone@marketplace.test", "Subject", "Body") == "future"
+	assert seen == [(mail.send, ("someone@marketplace.test", "Subject", "Body"))]

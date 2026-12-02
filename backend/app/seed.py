@@ -97,8 +97,9 @@ def create_account(cursor, account: dict, password: str, status: str) -> bool:
 
 	# Store the account with a hashed password
 	cursor.execute(
-		"INSERT INTO accounts (name, email, password_hash, role, status, organization, country, referred_by) "
-		"VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+		"INSERT INTO accounts "
+		"(name, email, password_hash, role, status, organization, country, referred_by, email_verified_at) "
+		"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, IF(%s, NOW(), NULL))",
 		(
 			account["name"],
 			email,
@@ -108,6 +109,7 @@ def create_account(cursor, account: dict, password: str, status: str) -> bool:
 			account.get("organization"),
 			account.get("country"),
 			referrer_id,
+			account.get("email_verified", True),
 		),
 	)
 	account_id = cursor.lastrowid

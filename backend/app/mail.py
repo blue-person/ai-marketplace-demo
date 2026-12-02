@@ -1,11 +1,12 @@
 # Import libraries
 import logging
 import smtplib
+from concurrent.futures import Future
 from email.message import EmailMessage
 from flask import current_app
 
 # Import modules
-from . import tls
+from . import background, tls
 
 # Log singleton
 log = logging.getLogger(__name__)
@@ -28,3 +29,8 @@ def send(recipient: str, subject: str, body: str) -> bool:
 	except (OSError, smtplib.SMTPException):
 		log.exception("Could not send email '%s'", subject)
 		return False
+
+
+# Send in a thread so the answer to the request takes the same time whether or not an email goes out
+def send_later(recipient: str, subject: str, body: str) -> Future:
+	return background.run_later(send, recipient, subject, body)

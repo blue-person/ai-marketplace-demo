@@ -94,3 +94,20 @@ def test_end_marks_the_session_as_revoked(monkeypatch):
 	assert "SET revoked_at = NOW(6)" in sql
 	assert "revoked_at IS NULL" in sql
 	assert params == (hashlib.sha256(b"token").hexdigest(),)
+
+
+# Closing every session of an account touches only the open ones of that account
+def test_end_all_closes_only_the_open_sessions_of_the_account():
+	tx = FakeTx(changed=3)
+	assert sessions.end_all(tx, 7) == 3
+	sql, params = tx.executed[0]
+	assert "revoked_at IS NULL" in sql and "account_id = %s" in sql
+	assert params == (7,)
+
+
+# Replacing the sessions closes the old ones before it stores the new one and keeps only the hash
+def test_replace_all_closes_the_old_sessions_and_opens_a_new_one():
+	tx = FakeTx()
+	token = sessions.replace_all(tx, 7)
+	assert "revoked_at = NOW(6)" in tx.executed[0][0]
+	assert tx.inserted[0][1] == (hashlib.sha256(token.encode()).hexdigest(), 7)

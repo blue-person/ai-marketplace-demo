@@ -3,7 +3,7 @@ import secrets
 from decimal import Decimal
 
 # Import modules
-from . import audit, mail
+from . import audit, email_tokens, mail
 from .api_keys import NewApiKey, new_api_key
 from .countries import is_valid_country
 from .db import query, retry_on_deadlock, transaction
@@ -15,6 +15,14 @@ MAX_NAME_LENGTH = 120
 MIN_ORGANIZATION_LENGTH = 2
 MAX_ORGANIZATION_LENGTH = 100
 REFERRAL_CODE_BYTES = 8
+NOTICE_PURPOSE = "registration_notice"
+APPROVED = "approved"
+NOT_PENDING = "not_pending"
+EMAIL_NOT_VERIFIED = "email_not_verified"
+APPROVAL_REFUSALS = {
+	NOT_PENDING: "The registration is not pending.",
+	EMAIL_NOT_VERIFIED: "The email of the account is not verified.",
+}
 REJECTION_REASONS = {
 	"incomplete_profile": "Incomplete profile",
 	"duplicate_account": "Duplicate account",
@@ -41,22 +49,26 @@ def find_referrer_id(code: str) -> int | None:
 	return row["id"] if row else None
 
 
-# List the pending accounts with the referrer and the result of the profile check
+# List the pending accounts with the referrer, the result of the profile check and whether the email is verified
 def pending_registrations() -> list[dict]:
 	rows = query(
 		"SELECT a.id, a.name, a.email, a.role, a.organization, a.country, a.created_at, "
-		"r.email AS referrer_email "
+		"a.email_verified_at IS NOT NULL AS email_verified, r.email AS referrer_email "
 		"FROM accounts a LEFT JOIN accounts r ON r.id = a.referred_by "
 		"WHERE a.status = 'pending' ORDER BY a.id"
 	)
 	for row in rows:
 		row["profile_complete"] = is_profile_complete(row)
+		row["email_verified"] = bool(row["email_verified"])
 	return rows
 
 
-# List the pending accounts with only the profile fields the robot reads
+# List the pending accounts with a verified email and only the profile fields the robot reads
 def pending_profiles() -> list[dict]:
-	return query("SELECT id, organization, country FROM accounts WHERE status = 'pending' ORDER BY id")
+	return query(
+		"SELECT id, organization, country FROM accounts "
+		"WHERE status = 'pending' AND email_verified_at IS NOT NULL ORDER BY id"
+	)
 
 
 # Lock the accounts in the order of their ids so two transactions cannot deadlock
@@ -66,7 +78,7 @@ def _lock_accounts(tx, account_ids: list[int]) -> dict:
 	# Only the placeholders are joined and the ids travel as parameters
 	placeholders = ", ".join(["%s"] * len(ids))
 	rows = tx.query(
-		f"SELECT id, name, email, status FROM accounts WHERE id IN ({placeholders}) ORDER BY id FOR UPDATE",
+		f"SELECT id, name, email, status, email_verified_at FROM accounts WHERE id IN ({placeholders}) ORDER BY id FOR UPDATE",
 		tuple(ids),
 	)
 	return {row["id"]: row for row in rows}
@@ -122,13 +134,14 @@ def _approve(account_id: int, referrer_id: int | None, reviewer_id: int | None):
 		ids = [account_id] if referrer_id is None else [account_id, referrer_id]
 		locked = _lock_accounts(tx, ids)
 
-		# The condition on the status makes a second approval change nothing
+		# The conditions on the status and the email make a second approval or an unverified email change nothing
 		approved = tx.execute(
-			"UPDATE accounts SET status = 'active', referral_code = %s WHERE id = %s AND status = 'pending'",
+			"UPDATE accounts SET status = 'active', referral_code = %s "
+			"WHERE id = %s AND status = 'pending' AND email_verified_at IS NOT NULL",
 			(_new_referral_code(), account_id),
 		)
 		if not approved:
-			return None
+			return NOT_PENDING if locked[account_id]["status"] != "pending" else EMAIL_NOT_VERIFIED
 		audit.record(tx, "registration_approved", "success", reviewer_id, account_id)
 		api_key = new_api_key()
 		_store_api_key(tx, account_id, api_key)
@@ -137,14 +150,14 @@ def _approve(account_id: int, referrer_id: int | None, reviewer_id: int | None):
 		return locked[account_id], api_key
 
 
-# Approve a pending account and send its key after the commit
-def approve_account(account_id: int, reviewer_id: int | None) -> bool:
+# Approve a pending account with a verified email, send its key after the commit and return what happened
+def approve_account(account_id: int, reviewer_id: int | None) -> str:
 	row = query("SELECT referred_by FROM accounts WHERE id = %s", (account_id,), one=True)
 	if row is None:
-		return False
+		return NOT_PENDING
 	result = _approve(account_id, row["referred_by"], reviewer_id)
-	if result is None:
-		return False
+	if isinstance(result, str):
+		return result
 	account, api_key = result
 
 	# The account stays approved even when the email cannot be sent
@@ -155,7 +168,7 @@ def approve_account(account_id: int, reviewer_id: int | None) -> bool:
 		f"Your API key is {api_key.key}\n"
 		"It is shown only once, and you can create a new one from your dashboard.",
 	)
-	return True
+	return APPROVED
 
 
 # Mark a pending account as rejected in one transaction
@@ -196,3 +209,27 @@ def regenerate_api_key(account_id: int) -> NewApiKey | None:
 		_store_api_key(tx, account_id, api_key)
 		audit.record(tx, "api_key_renewed", "success", account_id, account_id, details={"prefix": api_key.prefix})
 		return api_key
+
+
+# Write the attempt in the audit log and return the name of the owner when the cooldown allows a notice
+@retry_on_deadlock
+def _claim_notice(email: str) -> str | None:
+	with transaction() as tx:
+		account = tx.query("SELECT id, name FROM accounts WHERE email = %s", (email,), one=True)
+		if account is None:
+			return None
+		audit.record(tx, "registration_duplicate", "failure", None, account["id"])
+		return account["name"] if email_tokens.claim_notice(tx, account["id"], NOTICE_PURPOSE) else None
+
+
+# Tell the owner of an address that someone tried to sign up with it, at most once an hour
+def notify_existing_owner(email: str) -> None:
+	name = _claim_notice(email)
+	if name is not None:
+		mail.send_later(
+			email,
+			"Someone tried to register your email",
+			f"Hello {name}. Someone asked to create an account with this address, which already has one. "
+			"If it was you, sign in with your password. If you never verified your email, open the page "
+			"/verify of the site to ask for a new link. If it was not you, you can ignore this message.",
+		)

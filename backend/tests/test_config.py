@@ -56,3 +56,13 @@ def test_the_database_connection_verifies_the_server(ca_path):
 	assert params["ssl_verify_cert"] is True
 	assert params["ssl_verify_identity"] is True
 	assert params["tls_versions"] == ["TLSv1.3"]
+
+
+# The public address has a default, loses its final slash and needs TLS
+def test_the_public_address(monkeypatch, ca_path):
+	assert load_config()["PUBLIC_URL"] == "https://localhost:8443"
+	monkeypatch.setenv("PUBLIC_URL", "https://site.test/")
+	assert load_config()["PUBLIC_URL"] == "https://site.test"
+	monkeypatch.setenv("PUBLIC_URL", "http://site.test")
+	with pytest.raises(RuntimeError, match="https"):
+		load_config()

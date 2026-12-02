@@ -4,14 +4,13 @@ from flask import Blueprint, jsonify
 # Import modules
 from . import schedules
 from .rbac import APPROVE_REGISTRATION, DISPATCH_SCHEDULES, LIST_REGISTRATIONS, require
-from .registration import approve_account, pending_profiles
+from .registration import APPROVAL_REFUSALS, APPROVED, approve_account, pending_profiles
 from .security import api_key_actor, api_key_required, authorized_target
 
 # Blueprint of the routes used by the robots
 bp = Blueprint("internal", __name__, url_prefix="/api/internal")
 
 # Constants
-NOT_PENDING = "The registration is not pending."
 NOT_DUE = "The schedule is not due."
 
 
@@ -29,8 +28,9 @@ def list_registrations():
 def approve_registration(account_id):
 	actor = api_key_actor()
 	authorized_target(actor, APPROVE_REGISTRATION, account_id)
-	if not approve_account(account_id, actor.id):
-		return jsonify(error=NOT_PENDING), 409
+	outcome = approve_account(account_id, actor.id)
+	if outcome != APPROVED:
+		return jsonify(error=APPROVAL_REFUSALS[outcome]), 409
 	return jsonify(message="The account was approved.")
 
 

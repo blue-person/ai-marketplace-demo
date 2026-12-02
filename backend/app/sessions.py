@@ -16,13 +16,31 @@ def _hash(token: str) -> str:
 	return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+# Insert a session for the account in the open transaction and return the random token that the browser keeps
+def _insert(tx, account_id: int) -> str:
+	token = secrets.token_urlsafe(TOKEN_BYTES)
+	tx.insert("INSERT INTO sessions (id_hash, account_id) VALUES (%s, %s)", (_hash(token), account_id))
+	return token
+
+
 # Create a session for the account and return the random token that the browser keeps
 @retry_on_deadlock
 def start(account_id: int) -> str:
-	token = secrets.token_urlsafe(TOKEN_BYTES)
 	with transaction() as tx:
-		tx.insert("INSERT INTO sessions (id_hash, account_id) VALUES (%s, %s)", (_hash(token), account_id))
-	return token
+		return _insert(tx, account_id)
+
+
+# Close every open session of the account in the open transaction and return how many were closed
+def end_all(tx, account_id: int) -> int:
+	return tx.execute(
+		"UPDATE sessions SET revoked_at = NOW(6) WHERE account_id = %s AND revoked_at IS NULL", (account_id,)
+	)
+
+
+# Close every session of the account and open a new one in the same transaction, so the old token stops working
+def replace_all(tx, account_id: int) -> str:
+	end_all(tx, account_id)
+	return _insert(tx, account_id)
 
 
 # Renew the session and return its account id, or None when it is idle, too old, closed or unknown

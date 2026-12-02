@@ -7,6 +7,7 @@ from werkzeug.exceptions import Forbidden
 from app import audit
 from app.rbac import (
 	APPROVE_REGISTRATION,
+	CHANGE_PASSWORD,
 	DISPATCH_SCHEDULES,
 	EXECUTE_AGENT,
 	LIST_ACCOUNTS,
@@ -344,3 +345,10 @@ def test_the_dispatch_robot_owns_no_account():
 	assert can(DISPATCHER, MANAGE_API_KEY, DISPATCHER_ACCOUNT) is False
 	assert can(DISPATCHER, RENAME_ACCOUNT, DISPATCHER_ACCOUNT) is False
 	assert can(DISPATCHER, SIGN_IN) is False
+
+
+# Every person who signs in can change a password and the robots cannot
+def test_the_people_who_sign_in_change_their_password():
+	assert can(DEVELOPER, CHANGE_PASSWORD) is True and can(ADMIN, CHANGE_PASSWORD) is True
+	assert can(BOT, CHANGE_PASSWORD) is False and can(DISPATCHER, CHANGE_PASSWORD) is False
+	assert can(SUSPENDED_ADMIN, CHANGE_PASSWORD) is False

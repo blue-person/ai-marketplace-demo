@@ -11,6 +11,7 @@ from .tls import ca_file
 
 # Constants
 CASES_ROOT = Path(__file__).resolve().parents[2] / "cases"
+DEFAULT_PUBLIC_URL = "https://localhost:8443"
 
 
 # Read the case.json of the case named in CASE
@@ -50,6 +51,14 @@ def external_api_settings(case: dict) -> dict:
 	return {"EXTERNAL_API_BASE_URL": address.rstrip("/"), "EXTERNAL_API_VERIFY": verify}
 
 
+# Read the public address of the site that the links of the emails use, never the one of the request
+def public_url() -> str:
+	address = os.environ.get("PUBLIC_URL", "").strip() or DEFAULT_PUBLIC_URL
+	if urlsplit(address).scheme != "https":
+		raise RuntimeError("PUBLIC_URL must start with https://")
+	return address.rstrip("/")
+
+
 # Build the Flask configuration values from the environment and the case
 def load_config() -> dict:
 	case = load_case()
@@ -66,6 +75,7 @@ def load_config() -> dict:
 		"DB": db_params(),
 		"SMTP_HOST": os.environ.get("SMTP_HOST", "mailpit"),
 		"SMTP_PORT": int(os.environ.get("SMTP_PORT", "1025")),
+		"PUBLIC_URL": public_url(),
 		"MAIL_FROM": os.environ.get("MAIL_FROM", f"no-reply@{case['key']}.test"),
 		**external_api_settings(case),
 		"EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),

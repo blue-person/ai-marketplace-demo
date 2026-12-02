@@ -17,6 +17,7 @@ VIEW_ACCOUNT = "view_account"
 RENAME_ACCOUNT = "rename_account"
 MANAGE_API_KEY = "manage_api_key"
 SIGN_IN = "sign_in"
+CHANGE_PASSWORD = "change_password"
 SEND_CREDIT = "send_credit"
 RECEIVE_CREDIT = "receive_credit"
 VIEW_AUDIT = "view_audit"
@@ -143,6 +144,12 @@ def owner_manages_api_key(actor: Actor, target: AccountTarget) -> bool:
 # Every role can sign in except the robot
 @rules.add_rule(SIGN_IN)
 def person_signs_in(actor: Actor, _platform: Platform) -> bool:
+	return actor.role in ("developer", "company", "admin")
+
+
+# The people who sign in can change their own password
+@rules.add_rule(CHANGE_PASSWORD)
+def person_changes_password(actor: Actor, _platform: Platform) -> bool:
 	return actor.role in ("developer", "company", "admin")
 
 

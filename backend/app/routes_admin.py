@@ -18,7 +18,14 @@ from .rbac import (
 	VIEW_SCHEDULES,
 	require,
 )
-from .registration import REJECTION_REASONS, approve_account, pending_registrations, reject_account
+from .registration import (
+	APPROVAL_REFUSALS,
+	APPROVED,
+	REJECTION_REASONS,
+	approve_account,
+	pending_registrations,
+	reject_account,
+)
 from .security import (
 	authorized_schedule,
 	authorized_target,
@@ -58,8 +65,9 @@ def list_registrations():
 def approve_registration(account_id):
 	actor = current_actor()
 	authorized_target(actor, APPROVE_REGISTRATION, account_id)
-	if not approve_account(account_id, actor.id):
-		return jsonify(error=NOT_PENDING), 409
+	outcome = approve_account(account_id, actor.id)
+	if outcome != APPROVED:
+		return jsonify(error=APPROVAL_REFUSALS[outcome]), 409
 	return jsonify(message="The account was approved.")
 
 

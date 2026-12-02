@@ -95,11 +95,16 @@ def record_lock(reservation: Reservation, email: str, account_id: int | None) ->
 	)
 
 
+# Forget the failures of an email inside an open transaction
+def clear_in(tx, email: str) -> None:
+	tx.execute("DELETE FROM login_throttle WHERE email_hash = %s", (_key(email),))
+
+
 # Forget the failures of an email after a good login
 @retry_on_deadlock
 def clear(email: str) -> None:
 	with transaction() as tx:
-		tx.execute("DELETE FROM login_throttle WHERE email_hash = %s", (_key(email),))
+		clear_in(tx, email)
 
 
 # Remove an active lock and return False when the email was not locked

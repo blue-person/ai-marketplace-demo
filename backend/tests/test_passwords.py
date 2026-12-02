@@ -174,3 +174,9 @@ def test_an_empty_password_gets_a_reason(monkeypatch):
 def test_a_password_above_the_maximum_gets_a_reason(monkeypatch, length):
 	monkeypatch.setattr(passwords, "zxcvbn", lambda *args, **kwargs: pytest.fail("the estimator must not run"))
 	assert find_weakness("a" * length) == f"The password has more than {MAX_PASSWORD_LENGTH} characters."
+
+
+# An administrator needs a higher score than any other role
+def test_the_required_score_is_higher_for_an_administrator():
+	assert passwords.required_score("admin") == 4
+	assert passwords.required_score("developer") == passwords.required_score("company") == 3

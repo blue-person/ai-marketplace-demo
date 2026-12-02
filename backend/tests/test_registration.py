@@ -1,4 +1,8 @@
+# Import libraries
+from contextlib import contextmanager
+
 # Import modules
+from app import registration
 from app.registration import is_profile_complete, is_valid_organization
 
 
@@ -37,3 +41,137 @@ def test_organization_needs_at_least_two_characters():
 def test_organization_accepts_at_most_one_hundred_characters():
 	assert is_valid_organization("x" * 100) is True
 	assert is_valid_organization("x" * 101) is False
+
+
+# Transaction that answers the account lookup and the cooldown
+class NoticeTx:
+	def __init__(self, account, recent=None):
+		self.account = account
+		self.recent = recent
+
+	def query(self, sql, params=(), one=False):
+		if "FROM email_tokens" in sql:
+			return self.recent
+		return self.account
+
+	def insert(self, sql, params=()):
+		return 1
+
+
+# Use the fake transaction and record the audit events and the emails
+def _use_notice(monkeypatch, tx):
+	events, sent = [], []
+
+	@contextmanager
+	def fake_transaction():
+		yield tx
+
+	monkeypatch.setattr(registration, "transaction", fake_transaction)
+	monkeypatch.setattr(registration.audit, "record", lambda *args, **kwargs: events.append(args[1]))
+	monkeypatch.setattr(registration.mail, "send_later", lambda *args: sent.append(args))
+	return events, sent
+
+
+# The owner gets one notice and the attempt is written in the audit log
+def test_the_owner_of_an_address_gets_a_notice(monkeypatch):
+	events, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}))
+	registration.notify_existing_owner("ana@marketplace.test")
+	assert events == ["registration_duplicate"]
+	assert sent[0][0] == "ana@marketplace.test"
+	assert "Ana" in sent[0][2]
+
+
+# During the cooldown no email goes out but the attempt is still written
+def test_no_notice_during_the_cooldown(monkeypatch):
+	events, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}, recent={"found": 1}))
+	registration.notify_existing_owner("ana@marketplace.test")
+	assert events == ["registration_duplicate"] and sent == []
+
+
+# An address without an account gets nothing and writes nothing
+def test_no_notice_without_an_account(monkeypatch):
+	events, sent = _use_notice(monkeypatch, NoticeTx(None))
+	registration.notify_existing_owner("nobody@marketplace.test")
+	assert events == [] and sent == []
+
+
+# Transaction for the approval that answers the lock of the rows and the update of the status
+class ApprovalTx:
+	def __init__(self, status="pending", updated=1):
+		self.status = status
+		self.updated = updated
+		self.executed = []
+
+	def query(self, sql, params=(), one=False):
+		return [{"id": 7, "name": "Ana", "email": "ana@marketplace.test", "status": self.status}]
+
+	def execute(self, sql, params=()):
+		self.executed.append(sql)
+		return self.updated
+
+	def insert(self, sql, params=()):
+		return 1
+
+
+# Run the approval of account 7 with the fake transaction and collect the audit events and the emails
+def _approve_with(monkeypatch, tx):
+	events, sent = [], []
+
+	@contextmanager
+	def fake_transaction():
+		yield tx
+
+	monkeypatch.setattr(registration, "transaction", fake_transaction)
+	monkeypatch.setattr(registration, "query", lambda sql, params=(), one=False: {"referred_by": None})
+	monkeypatch.setattr(registration.audit, "record", lambda *args, **kwargs: events.append(args[1]))
+	monkeypatch.setattr(registration.mail, "send", lambda *args: sent.append(args) or True)
+	return registration.approve_account(7, 1), events, sent
+
+
+# The update that approves checks the email in the same statement
+def test_the_approval_checks_the_email_in_the_update(monkeypatch):
+	tx = ApprovalTx()
+	outcome, events, sent = _approve_with(monkeypatch, tx)
+	assert outcome == registration.APPROVED
+	assert "email_verified_at IS NOT NULL" in tx.executed[0]
+	assert events[0] == "registration_approved" and len(sent) == 1
+
+
+# A pending account whose email is not verified is refused and nothing else happens
+def test_an_unverified_account_is_not_approved(monkeypatch):
+	tx = ApprovalTx(updated=0)
+	outcome, events, sent = _approve_with(monkeypatch, tx)
+	assert outcome == registration.EMAIL_NOT_VERIFIED
+	assert events == [] and sent == [] and len(tx.executed) == 1
+
+
+# An account that is not pending is refused with its own answer
+def test_an_account_that_is_not_pending_is_not_approved(monkeypatch):
+	outcome, events, sent = _approve_with(monkeypatch, ApprovalTx(status="active", updated=0))
+	assert outcome == registration.NOT_PENDING
+	assert events == [] and sent == []
+
+
+# Every refusal has a message for the routes
+def test_every_refusal_has_a_message():
+	assert set(registration.APPROVAL_REFUSALS) == {registration.NOT_PENDING, registration.EMAIL_NOT_VERIFIED}
+
+
+# The list for the robot has only the accounts with a verified email
+def test_the_robot_list_has_only_verified_accounts(monkeypatch):
+	seen = []
+	monkeypatch.setattr(registration, "query", lambda sql, params=(), one=False: seen.append(sql) or [])
+	registration.pending_profiles()
+	assert "email_verified_at IS NOT NULL" in seen[0] and "status = 'pending'" in seen[0]
+
+
+# The list of the panel says for each account whether the email is verified
+def test_the_panel_list_tells_whether_the_email_is_verified(monkeypatch):
+	rows = [
+		{"id": 1, "organization": "Acme", "country": "CO", "email_verified": 1},
+		{"id": 2, "organization": None, "country": None, "email_verified": 0},
+	]
+	monkeypatch.setattr(registration, "query", lambda sql, params=(), one=False: rows)
+	listed = registration.pending_registrations()
+	assert [row["email_verified"] for row in listed] == [True, False]
+	assert all(isinstance(row["email_verified"], bool) for row in listed)

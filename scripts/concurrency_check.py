@@ -111,7 +111,7 @@ def check_duplicate_registration() -> bool:
 	body = {"name": "Race", "email": email, "password": new_password(), "role": "developer"}
 	codes = fire([lambda: requests.post(f"{BASE_URL}/auth/register", json=body, headers=SCRIPT_HEADERS)] * 20)
 	rows = sql(f"SELECT COUNT(*) FROM accounts WHERE email = '{email}'")
-	return report("duplicate registration", codes == {201: 1, 409: 19} and rows == "1", f"{codes}, rows {rows}")
+	return report("duplicate registration", codes == {201: 20} and rows == "1", f"{codes}, rows {rows}")
 
 
 # Transfers that add up to more than the balance must stop exactly where the balance ends
