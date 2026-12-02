@@ -79,8 +79,8 @@ def main() -> int:
 		return 1
 
 	# Refuse to package a project without the delivery form
-	if not (ROOT / "docs" / "ENTREGA.md").exists():
-		print("docs/ENTREGA.md is missing.", file=sys.stderr)
+	if not (ROOT / "ENTREGA.md").exists():
+		print("ENTREGA.md is missing.", file=sys.stderr)
 		return 1
 
 	output_dir = ROOT / "deliveries"

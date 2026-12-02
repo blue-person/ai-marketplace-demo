@@ -40,7 +40,7 @@ curl --cacert ca.pem https://localhost:8443/api/health
 | Developer | `dev1@marketplace.test`, `dev2@marketplace.test` | `SEED_PASSWORD` |
 | Company | `company1@marketplace.test`, `company2@marketplace.test` | `SEED_PASSWORD` |
 
-Developers and companies start with 100.00 USD. The seed also creates example agents, executions, schedules and three pending registrations, which `docs/ENTREGA.md` lists. The API key of each active account is printed once by `docker compose logs seed`.
+Developers and companies start with 100.00 USD. The seed also creates example agents, executions, schedules and three pending registrations, which `ENTREGA.md` lists. The API key of each active account is printed once by `docker compose logs seed`.
 
 ## Trying the API
 
@@ -90,4 +90,4 @@ docker compose exec db mysql -u root -p app  # open a MySQL console
 * `docs/DECISIONS.md` explains the choices that a reader could question.
 * `docs/CONTRIBUTING.md` lists the rules for changing the code.
 * `docs/TESTS.md` explains how tests are chosen.
-* `docs/ENTREGA.md` and `docs/GUIA_AUDITOR.md` are the delivery sheet and the auditor guide of the course, in Spanish.
+* `ENTREGA.md` and `GUIA_AUDITOR.md`, in the root folder, are the delivery sheet and the auditor guide of the course, in Spanish.

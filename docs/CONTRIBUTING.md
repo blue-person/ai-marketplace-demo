@@ -41,4 +41,4 @@ A choice that a reader could question goes in `docs/DECISIONS.md`, with what was
 
 ## Before delivering
 
-Start from scratch with `docker compose down -v` and `docker compose up --build`, and check the main flows. Update `docs/ENTREGA.md` with the real state of each module. Build the ZIP with `uv run scripts/package.py --group NAME`, which prints the fingerprint to register on the platform.
+Start from scratch with `docker compose down -v` and `docker compose up --build`, and check the main flows. Update `ENTREGA.md` with the real state of each module. Build the ZIP with `uv run scripts/package.py --group NAME`, which prints the fingerprint to register on the platform.
