@@ -27,7 +27,7 @@ async function reset_password() {
 	message.value = "";
 	error.value = "";
 	if (form.value.new_password !== form.value.repeat_password) {
-		error.value = "The two passwords are not the same.";
+		error.value = "The passwords do not match.";
 		return;
 	}
 	try {

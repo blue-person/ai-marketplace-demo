@@ -27,7 +27,7 @@ onMounted(async () => {
 		<h1 class="h3 mb-3">Executions</h1>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 		<p>
-			Platform balance: <strong>{{ platform_balance }} USD</strong>
+			The platform balance is <strong>{{ platform_balance }} USD</strong>
 		</p>
 		<p v-if="!executions.length">There are no executions yet.</p>
 		<table v-else class="table align-middle">

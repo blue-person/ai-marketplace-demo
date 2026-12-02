@@ -100,7 +100,7 @@ onMounted(load);
 							<h2 class="modal-title h5">Reject {{ rejecting.name }}</h2>
 						</div>
 						<div class="modal-body">
-							<label class="form-label" for="agent_reason">Please choose a reason from the list.</label>
+							<label class="form-label" for="agent_reason">Choose a reason from the list.</label>
 							<select id="agent_reason" v-model="reason" class="form-select">
 								<option value="">Select a reason</option>
 								<option v-for="item in reasons" :key="item.key" :value="item.key">

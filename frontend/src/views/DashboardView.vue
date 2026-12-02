@@ -27,7 +27,7 @@ async function save_profile() {
 			await api(`/accounts/${session.user.id}`, { method: "PUT", body: { name: name.value } })
 		).account;
 		session.start({ ...session.user, name: account.value.name });
-		message.value = "Profile updated.";
+		message.value = "Your profile was updated.";
 	} catch (e) {
 		error.value = e.message;
 	}
@@ -37,7 +37,7 @@ async function regenerate_key() {
 	message.value = "";
 	error.value = "";
 	new_api_key.value = "";
-	if (!confirm("The current key will stop working. Continue?")) return;
+	if (!confirm("Your current key will stop working. Create a new one?")) return;
 	try {
 		const data = await api(`/accounts/${session.user.id}/api-key`, { method: "POST" });
 		new_api_key.value = data.api_key;
@@ -62,12 +62,12 @@ async function check_external_api() {
 	<div class="col-lg-8">
 		<h1 class="h3">Dashboard</h1>
 		<p v-if="account">
-			Welcome, {{ account.name }}. Role: <strong>{{ account.role }}</strong>.
+			Welcome, {{ account.name }}. Your role is <strong>{{ account.role }}</strong>.
 		</p>
 
 		<h2 class="h5 mt-4">Referrals and API key</h2>
 		<p v-if="account && account.referral_code">
-			Your referral code: <code>{{ account.referral_code }}</code>
+			Your referral code is <code>{{ account.referral_code }}</code>
 		</p>
 		<p v-if="account && account.api_key_prefix">
 			Current API key starts with <code>{{ account.api_key_prefix }}</code>
@@ -76,7 +76,8 @@ async function check_external_api() {
 			Create a new API key
 		</button>
 		<div v-if="new_api_key" class="alert alert-warning py-2 mt-3">
-			Copy your new key now because it is shown only once: <code>{{ new_api_key }}</code>
+			Here is your new key, copy it now. If you lose it, you can create another one.
+			<code>{{ new_api_key }}</code>
 		</div>
 
 		<h2 class="h5 mt-4">My profile</h2>

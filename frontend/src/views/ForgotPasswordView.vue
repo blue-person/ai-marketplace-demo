@@ -20,12 +20,12 @@ async function ask() {
 
 <template>
 	<div class="col-md-5">
-		<h1 class="h3 mb-3">Forgot your password</h1>
+		<h1 class="h3 mb-3">Forgot your password?</h1>
 		<form @submit.prevent="ask">
 			<div class="mb-3">
 				<label class="form-label" for="email">Email</label>
 				<input id="email" v-model="email" type="email" class="form-control" autocomplete="email" />
-				<div class="form-text">The link works once and lasts 10 minutes.</div>
+				<div class="form-text">The link works once and expires in 10 minutes.</div>
 			</div>
 			<div v-if="message" class="alert alert-info py-2">{{ message }}</div>
 			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>

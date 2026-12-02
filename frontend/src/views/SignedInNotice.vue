@@ -9,10 +9,10 @@ async function sign_out() {
 
 <template>
 	<div class="col-md-6">
-		<h1 class="h3 mb-3">You are signed in as {{ session.user.name }}</h1>
+		<h1 class="h3 mb-3">You are already signed in as {{ session.user.name }}</h1>
 		<p>
-			This page is for people who are not signed in. To continue, sign out of this account first. If you came from
-			a link in an email, the link stays valid and this page opens again after you sign out.
+			This page is only for people who are signed out. Sign out to continue. If you came from a link in an email,
+			the link will still work afterwards.
 		</p>
 		<div class="d-flex gap-2">
 			<button class="btn btn-dark" @click="sign_out">Sign out and continue</button>

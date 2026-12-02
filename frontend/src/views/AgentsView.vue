@@ -120,7 +120,7 @@ onMounted(async () => {
 
 		<div v-if="is_developer">
 			<h2 class="h4 mb-3">Publish an agent</h2>
-			<p class="text-muted">A new agent stays pending until an administrator reviews it.</p>
+			<p class="text-muted">A new agent waits for an administrator to review it.</p>
 			<div v-if="publish_message" class="alert alert-success py-2">{{ publish_message }}</div>
 			<div v-if="publish_error" class="alert alert-danger py-2">{{ publish_error }}</div>
 			<form class="row g-3 mb-5" @submit.prevent="publish">
@@ -167,7 +167,7 @@ onMounted(async () => {
 						placeholder="https://my-agent.example.com/health"
 						required
 					/>
-					<div class="form-text">The platform stores this address and never calls it.</div>
+					<div class="form-text">We only store this address and never call it.</div>
 				</div>
 				<div class="col-12">
 					<button class="btn btn-dark">Publish</button>

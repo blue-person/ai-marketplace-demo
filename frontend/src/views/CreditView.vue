@@ -29,7 +29,7 @@ async function send() {
 			method: "POST",
 			body: { recipient_email: recipient_email.value, amount: amount.value },
 		});
-		message.value = "Transfer completed.";
+		message.value = "Credit sent.";
 		recipient_email.value = "";
 		amount.value = "";
 		await load();
@@ -45,7 +45,7 @@ onMounted(load);
 	<div class="col-lg-8">
 		<h1 class="h3 mb-3">Credit</h1>
 		<p class="fs-5">
-			Balance: <strong>{{ balance }} USD</strong>
+			Your balance is <strong>{{ balance }} USD</strong>
 		</p>
 
 		<h2 class="h5 mt-4">Transfer credit</h2>

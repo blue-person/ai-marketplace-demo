@@ -47,7 +47,7 @@ async function login() {
 				/>
 			</div>
 			<div v-if="route.query.expired && !error" class="alert alert-warning py-2">
-				Your session ended. Sign in again.
+				Your session expired. Please sign in again.
 			</div>
 			<div v-if="error" class="alert alert-danger py-2">
 				<strong v-if="error_title" class="d-block">{{ error_title }}</strong>

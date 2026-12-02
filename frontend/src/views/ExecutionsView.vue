@@ -102,7 +102,7 @@ onMounted(async () => {
 	<div>
 		<h1 class="h3 mb-3">Run an agent</h1>
 		<p>
-			Balance: <strong>{{ balance }} USD</strong>
+			Your balance is <strong>{{ balance }} USD</strong>
 		</p>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 

@@ -115,7 +115,7 @@ onMounted(async () => {
 	<div>
 		<h1 class="h3 mb-3">Scheduled executions</h1>
 		<p>
-			Balance: <strong>{{ balance }} USD</strong>
+			Your balance is <strong>{{ balance }} USD</strong>
 		</p>
 		<p v-if="limits.max_open_schedules" class="text-muted small">
 			You can have {{ limits.max_open_schedules }} schedules that are not cancelled. A recurring schedule runs
@@ -158,7 +158,7 @@ onMounted(async () => {
 			</div>
 			<div v-else class="row g-2 mb-3">
 				<div class="col-sm-4">
-					<label class="form-label" for="threshold">Run when the balance is above (USD)</label>
+					<label class="form-label" for="threshold">Run when the balance is above, in USD</label>
 					<input
 						id="threshold"
 						v-model="form.threshold_usd"

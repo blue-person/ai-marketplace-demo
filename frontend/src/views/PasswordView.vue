@@ -20,7 +20,7 @@ async function change_password() {
 	message.value = "";
 	error.value = "";
 	if (form.value.new_password !== form.value.repeat_password) {
-		error.value = "The two new passwords are not the same.";
+		error.value = "The new passwords do not match.";
 		return;
 	}
 	try {

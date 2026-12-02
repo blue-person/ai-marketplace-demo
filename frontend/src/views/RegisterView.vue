@@ -68,12 +68,8 @@ async function register() {
 				</select>
 			</div>
 			<hr class="my-4" />
-			<p class="text-muted mb-1">
-				The fields below are optional, but completing them lets you have a more complete experience.
-			</p>
-			<p class="text-muted">
-				Keep in mind that leaving them empty will make our verification process take longer.
-			</p>
+			<p class="text-muted mb-1">The fields below are optional.</p>
+			<p class="text-muted">Filling them in helps us review your account faster.</p>
 			<div class="mb-3">
 				<label class="form-label" for="organization">Organization (optional)</label>
 				<input id="organization" v-model="form.organization" class="form-control" />
