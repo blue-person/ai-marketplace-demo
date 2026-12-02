@@ -5,10 +5,10 @@
 
 ## Datos del grupo
 
-- **Grupo:** <!-- p. ej. grupo03 -->
+- **Grupo:** Grupo de Buelvas y Pinto
 - **Integrantes:** Alejandro Buelvas García y John Alexander Pinto Ramos
 - **Caso:** marketplace
-- **Versión entregada:** <!-- commit o etiqueta, si usan git -->
+- **Versión entregada:** commit `b11a3f7`
 - **Fecha:** 2026-12-03
 
 ## Cómo levantar la aplicación
@@ -63,4 +63,16 @@ La semilla también crea estos datos.
 
 ## Limitaciones conocidas
 
-Todos los módulos del enunciado están implementados. Las decisiones técnicas y sus fuentes están en `docs/DECISIONS.md`.
+Todos los módulos del enunciado están implementados. Las limitaciones que conocemos son las siguientes.
+
+* **Contraseña como único factor.** No hay autenticación de múltiples factores (MFA). Para compensarlo, las contraseñas exigen entre 15 y 64 caracteres con mayúscula, minúscula, número y símbolo, un estimador rechaza las fáciles de adivinar y los administradores necesitan un puntaje mayor. OWASP y NIST desaconsejan las reglas de composición, y se mantuvieron a pesar de eso. Las contraseñas se guardan con Argon2id y sin pepper.
+* **Bloqueo de cuentas.** Quien conozca el correo de una cuenta puede bloquearla a propósito con diez intentos fallidos. El bloqueo dura al menos 30 minutos, y el dueño recibe un aviso y puede recuperar su contraseña. El contador es por correo y no hay bloqueo por dirección IP.
+* **API key por correo.** La key se envía por correo al aprobar la cuenta. El mensaje pide reemplazarla, pero el correo no se puede proteger.
+* **Correos sin cola.** Se envían desde un hilo del backend, así que uno puede perderse si el proceso se detiene antes de enviarlo.
+* **Auditoría.** El registro no guarda la dirección IP ni el navegador de quien actúa.
+* **Sin borrado de datos.** Las cuentas, los agentes, las ejecuciones y los eventos de auditoría no se eliminan, solo cambian de estado o reciben filas nuevas. Únicamente se purgan los contadores antiguos de intentos fallidos, y no hay una política de retención.
+* **Sin límite en el estado de la API externa.** El botón que consulta el estado del servicio de IA no tiene límite de clics.
+* **Sin `Strict-Transport-Security`.** La cabecera no se envía, porque el certificado es de una autoridad local y la cabecera afectaría a otros proyectos en `localhost`.
+* **Entornos probados.** El proyecto solo se probó en Linux, con Chromium y Firefox. No se probó en Windows, macOS, Docker Desktop ni Safari.
+
+Las decisiones técnicas y sus fuentes están en `docs/DECISIONS.md`.
