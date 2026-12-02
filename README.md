@@ -1,6 +1,9 @@
 # AI Agent Marketplace
 
-A web platform where developers publish artificial intelligence (AI) agents and companies run them and pay for each use. It was built for the Software Security course, so another group audits it and the team then fixes what they find.
+
+A mock-up of a web platform where developers can publish AI agents for companies to run and pay for on a per-use basis.
+
+The platform was developed as part of a Software Security course, where a separate team audits the application to identify vulnerabilities.
 
 ## Modules
 
