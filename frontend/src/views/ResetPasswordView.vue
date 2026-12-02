@@ -50,34 +50,40 @@ async function reset_password() {
 		<div v-if="message" class="alert alert-success py-2">
 			{{ message }} <RouterLink :to="{ name: 'login' }">Go to sign in</RouterLink>
 		</div>
-		<form v-else @submit.prevent="reset_password">
-			<div class="mb-3">
-				<label class="form-label" for="new_password">New password</label>
-				<input
-					id="new_password"
-					v-model="form.new_password"
-					type="password"
-					class="form-control"
-					autocomplete="new-password"
-					aria-describedby="password_rules"
-				/>
-				<div id="password_rules" class="form-text">{{ password_rules }}</div>
+		<template v-else>
+			<div v-if="session.user" class="alert alert-warning py-2">
+				A session of {{ session.user.name }} is open in this browser. It will be closed when you change this
+				password.
 			</div>
-			<div class="mb-3">
-				<label class="form-label" for="repeat_password">Repeat the new password</label>
-				<input
-					id="repeat_password"
-					v-model="form.repeat_password"
-					type="password"
-					class="form-control"
-					autocomplete="new-password"
-				/>
-			</div>
-			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
-			<button class="btn btn-dark">Change password</button>
-			<p class="mt-3">
-				<RouterLink :to="{ name: 'forgot_password' }">Ask for a new link</RouterLink>
-			</p>
-		</form>
+			<form @submit.prevent="reset_password">
+				<div class="mb-3">
+					<label class="form-label" for="new_password">New password</label>
+					<input
+						id="new_password"
+						v-model="form.new_password"
+						type="password"
+						class="form-control"
+						autocomplete="new-password"
+						aria-describedby="password_rules"
+					/>
+					<div id="password_rules" class="form-text">{{ password_rules }}</div>
+				</div>
+				<div class="mb-3">
+					<label class="form-label" for="repeat_password">Repeat the new password</label>
+					<input
+						id="repeat_password"
+						v-model="form.repeat_password"
+						type="password"
+						class="form-control"
+						autocomplete="new-password"
+					/>
+				</div>
+				<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+				<button class="btn btn-dark">Change password</button>
+				<p class="mt-3">
+					<RouterLink :to="{ name: 'forgot_password' }">Ask for a new link</RouterLink>
+				</p>
+			</form>
+		</template>
 	</div>
 </template>
