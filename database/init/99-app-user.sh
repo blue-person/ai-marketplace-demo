@@ -1,8 +1,6 @@
 #!/bin/bash
-# Creates the MySQL user of the application with only the privileges it needs.
-# It runs after the .sql files, so every table already exists, and only when the volume is first created.
-# The entrypoint of the image sources this file, so everything runs in a subshell and its options do not leak out.
 
+# Run in a subshell so the options of the image do not leak out
 (
     set -euo pipefail
 
@@ -16,7 +14,7 @@
         exit 1
     fi
 
-    # Tables that are only appended to get no UPDATE, so a row cannot be changed after it is written
+    # Append-only tables get no UPDATE so their rows cannot change
     mysql -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE" <<SQL
 CREATE USER '${DB_USER}'@'%' IDENTIFIED BY '${DB_PASSWORD}';
 GRANT SELECT, INSERT, UPDATE ON ${MYSQL_DATABASE}.accounts TO '${DB_USER}'@'%';

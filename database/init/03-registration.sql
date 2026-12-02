@@ -1,4 +1,4 @@
--- Profile, referrals and API keys of the registration module.
+-- Profile referrals and API keys of the registration module
 
 ALTER TABLE accounts
     ADD COLUMN organization      VARCHAR(100)    NULL,
@@ -8,7 +8,7 @@ ALTER TABLE accounts
     ADD CONSTRAINT uq_accounts_referral_code UNIQUE (referral_code),
     ADD CONSTRAINT fk_accounts_referred_by FOREIGN KEY (referred_by) REFERENCES accounts (id);
 
--- One row per account, so the database itself allows only one valid key at a time
+-- One row per account so the database allows one valid key at a time
 CREATE TABLE api_keys (
     account_id  BIGINT UNSIGNED PRIMARY KEY,
     key_hash    CHAR(64)        NOT NULL,
@@ -18,7 +18,7 @@ CREATE TABLE api_keys (
     CONSTRAINT uq_api_keys_hash UNIQUE (key_hash)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- The unique key lets the database refuse a second bonus for the same referred account
+-- The unique key refuses a second bonus for the same referred account
 ALTER TABLE ledger_entries
     MODIFY COLUMN entry_type ENUM('seed_credit', 'transfer_out', 'transfer_in', 'referral_bonus') NOT NULL,
     ADD COLUMN referred_account_id BIGINT UNSIGNED NULL,

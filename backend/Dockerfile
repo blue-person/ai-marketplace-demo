@@ -1,7 +1,7 @@
-# Build context is the project root (see docker-compose.yml).
+# The build context is the project root
 FROM python:3.13-slim
 
-# uv installs the dependencies from the lock file, so every build gets the same versions.
+# uv installs the locked dependencies so every build gets the same versions
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,13 +13,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app/backend
 
-# The backend and the seed run as this user, which owns the key in certs/make-certs.sh and needs a home for gunicorn
+# The backend and the seed run as this user that owns the backend key
 RUN useradd --create-home --uid 10001 app
 
 COPY backend/pyproject.toml backend/uv.lock backend/.python-version ./
 RUN uv sync --frozen
 
-# Only root can change the copied files, whatever the modes are on the host
+# Copied files stay owned by root whatever their modes on the host
 COPY --chmod=755 . /app
 
 USER app

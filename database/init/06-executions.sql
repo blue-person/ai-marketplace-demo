@@ -1,14 +1,14 @@
--- Executions of the agents, their ledger entries and the protection of the platform account.
+-- Executions of the agents and the protection of the platform account
 
 CREATE TABLE executions (
     id               BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     account_id       BIGINT UNSIGNED NOT NULL,
     agent_id         BIGINT UNSIGNED NOT NULL,
-    -- The developer of the agent when it ran, kept here so the earnings do not depend on later changes
+    -- Developer of the agent at run time so earnings ignore later changes
     developer_id     BIGINT UNSIGNED NOT NULL,
-    -- A UUID chosen by the client so a repeated request is never charged twice
+    -- UUID from the client so a repeated request is not charged twice
     idempotency_key  CHAR(36)        NOT NULL,
-    -- SHA-256 of the agent and the prompt, so the same key with another request is detected
+    -- SHA-256 of the agent and prompt to detect a reused key
     request_hash     CHAR(64)        NOT NULL,
     prompt           VARCHAR(2000)   NOT NULL,
     response         VARCHAR(4000)   NULL,
@@ -16,7 +16,7 @@ CREATE TABLE executions (
     developer_share  DECIMAL(12,4)   NULL,
     platform_fee     DECIMAL(12,4)   NULL,
     status           ENUM('pending', 'completed', 'failed') NOT NULL DEFAULT 'pending',
-    -- A key of the list of reasons of the backend and only a failed execution has one
+    -- Reason key from the backend list filled only when failed
     failure_reason   VARCHAR(40)     NULL,
     created_at       TIMESTAMP       NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at      TIMESTAMP       NULL,
@@ -30,7 +30,7 @@ CREATE TABLE executions (
     CONSTRAINT ck_executions_response CHECK ((status = 'completed') = (response IS NOT NULL)),
     CONSTRAINT ck_executions_reason CHECK ((status = 'failed') = (failure_reason IS NOT NULL)),
     CONSTRAINT ck_executions_finished CHECK ((status = 'pending') = (finished_at IS NULL)),
-    -- The shares exist only in a completed execution that cost something and they add up to the cost
+    -- Shares exist only for paid completed runs and add up to the cost
     CONSTRAINT ck_executions_shares CHECK (
         ((status = 'completed' AND cost_usd > 0) = (developer_share IS NOT NULL))
         AND ((developer_share IS NULL) = (platform_fee IS NULL))
@@ -41,7 +41,7 @@ CREATE TABLE executions (
     INDEX ix_executions_status (status, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Each kind of entry exists once for each execution, so a charge, a refund or a payment cannot repeat
+-- Each entry type appears once per execution so no charge repeats
 ALTER TABLE ledger_entries
     MODIFY COLUMN entry_type ENUM(
         'seed_credit', 'transfer_out', 'transfer_in', 'referral_bonus',
@@ -51,7 +51,7 @@ ALTER TABLE ledger_entries
     ADD CONSTRAINT fk_ledger_execution FOREIGN KEY (execution_id) REFERENCES executions (id),
     ADD CONSTRAINT uq_ledger_execution_type UNIQUE (execution_id, entry_type);
 
--- The platform account receives the share of the platform and it can never be suspended or changed of role
+-- The platform account cannot be suspended or change role
 DELIMITER //
 CREATE TRIGGER trg_accounts_protect_platform BEFORE UPDATE ON accounts
 FOR EACH ROW

@@ -34,10 +34,10 @@ enum class Level { Debug, Info, Warn, Error };
 // Lowest level that is written
 static Level minimum_level = Level::Info;
 
-// Tasks that the same program can do and the variable ROBOT_TASK chooses one
+// Tasks of the robot chosen by ROBOT_TASK
 enum class Task { Approvals, Dispatch };
 
-// Write a line when its level reaches the minimum and send warnings and errors to the error output
+// Print the line and send warnings and errors to stderr
 static void log(Level level, const std::string& message) {
     if (level < minimum_level) return;
     const char* names[] = {"DEBUG", "INFO", "WARN", "ERROR"};
@@ -45,7 +45,7 @@ static void log(Level level, const std::string& message) {
     out << "[" << names[static_cast<int>(level)] << "] " << message << std::endl;
 }
 
-// Read the minimum level from LOG_LEVEL and return false when the value is not a level
+// Read LOG_LEVEL and return false when it is unknown
 static bool read_level(const char* text, Level* level) {
     const std::string name = text ? text : "INFO";
     if (name == "DEBUG") *level = Level::Debug;
@@ -56,7 +56,7 @@ static bool read_level(const char* text, Level* level) {
     return true;
 }
 
-// Read the task from ROBOT_TASK and return false when it is missing or unknown
+// Read ROBOT_TASK and return false when it is missing or unknown
 static bool read_task(const char* text, Task* task) {
     const std::string name = text ? text : "";
     if (name == "approvals") *task = Task::Approvals;
@@ -65,19 +65,19 @@ static bool read_task(const char* text, Task* task) {
     return true;
 }
 
-// Append the data that curl receives to the string behind the pointer
+// Append the body that curl receives to the string
 static size_t collect(char* data, size_t size, size_t count, void* target) {
     static_cast<std::string*>(target)->append(data, size * count);
     return size * count;
 }
 
-// Status code and body of an answer where a code of 0 means that no answer arrived
+// Answer of a request where code 0 means that no reply arrived
 struct Reply {
     long code = 0;
     std::string body;
 };
 
-// Send a GET or an empty POST over verified TLS with the API key in the Authorization header
+// Send a GET or an empty POST over verified TLS with the API key
 static Reply send_request(const std::string& method, const std::string& url, const std::string& api_key,
                           long timeout_seconds) {
     Reply reply;
@@ -91,7 +91,7 @@ static Reply send_request(const std::string& method, const std::string& url, con
     curl_easy_setopt(curl, CURLOPT_PROTOCOLS_STR, "https");
     curl_easy_setopt(curl, CURLOPT_SSLVERSION, static_cast<long>(CURL_SSLVERSION_TLSv1_3));
 
-    // Trust only the local authority and not the folder of public authorities of the system
+    // Trust only the local authority and ignore the system certificates
     curl_easy_setopt(curl, CURLOPT_CAINFO, ca_file.c_str());
     curl_easy_setopt(curl, CURLOPT_CAPATH, nullptr);
     char detail[CURL_ERROR_SIZE] = "";
@@ -115,7 +115,7 @@ static Reply send_request(const std::string& method, const std::string& url, con
     return reply;
 }
 
-// A field is present when it is a text with at least one character that is not a space
+// A field is present when it holds text that is not blank
 static bool is_present(const json& registration, const char* field) {
     if (!registration.contains(field) || !registration.at(field).is_string()) return false;
     const std::string text = registration.at(field).get<std::string>();
@@ -127,7 +127,7 @@ static bool is_profile_complete(const json& registration) {
     return is_present(registration, "organization") && is_present(registration, "country");
 }
 
-// Read the list of registrations and return false when the answer cannot be used
+// Read the registrations and return false when the answer is unusable
 static bool read_registrations(const Reply& reply, json* registrations) {
     if (reply.code != 200) {
         log(Level::Error, "The backend responded " + std::to_string(reply.code) + " to the list");
@@ -143,7 +143,7 @@ static bool read_registrations(const Reply& reply, json* registrations) {
     return true;
 }
 
-// Approve the pending registrations with a complete profile and return false when the cycle had a failure
+// Approve complete registrations and return false when any step failed
 static bool run_approval_cycle(const std::string& backend, const std::string& api_key) {
     json registrations;
     Reply list = send_request("GET", backend + "/api/internal/registrations", api_key, APPROVAL_TIMEOUT_SECONDS);
@@ -191,7 +191,7 @@ static bool run_approval_cycle(const std::string& backend, const std::string& ap
     return failed == 0 && refused == 0;
 }
 
-// Read the ids of the due schedules and return false when the answer cannot be used
+// Read the due schedule ids and return false when the answer is unusable
 static bool read_due_schedules(const Reply& reply, std::vector<long long>* ids) {
     if (reply.code != 200) {
         log(Level::Error, "The backend responded " + std::to_string(reply.code) + " to the list of schedules");
@@ -212,7 +212,7 @@ static bool read_due_schedules(const Reply& reply, std::vector<long long>* ids) 
     return true;
 }
 
-// Read the outcome that the backend reports for a launch and return unknown when it is missing
+// Read the launch outcome and return unknown when it is missing
 static std::string read_outcome(const Reply& reply) {
     json data = json::parse(reply.body, nullptr, false);
     if (data.is_discarded() || !data.is_object() || !data.contains("outcome") || !data.at("outcome").is_string()) {
@@ -221,7 +221,7 @@ static std::string read_outcome(const Reply& reply) {
     return data.at("outcome").get<std::string>();
 }
 
-// Ask the backend to launch each due schedule one after the other and return false when the cycle had a failure
+// Launch each due schedule in turn and return false on any failure
 static bool run_dispatch_cycle(const std::string& backend, const std::string& api_key) {
     std::vector<long long> ids;
     Reply list = send_request("GET", backend + "/api/internal/schedules/due", api_key, LIST_TIMEOUT_SECONDS);
@@ -259,7 +259,7 @@ static bool run_dispatch_cycle(const std::string& backend, const std::string& ap
     return failed == 0 && refused == 0;
 }
 
-// Return the seconds to wait after a cycle, which double with each failure in a row up to a limit
+// Return the wait that doubles with each failure up to a limit
 static int wait_seconds(int interval, int failures_in_a_row) {
     const long limit = std::max(MAX_WAIT_SECONDS, interval);
     long wait = interval;
@@ -269,7 +269,7 @@ static int wait_seconds(int interval, int failures_in_a_row) {
     return static_cast<int>(std::min(wait, limit));
 }
 
-// Read the settings and repeat the task of the robot until a signal stops it
+// Run the task in a loop until a signal stops it
 int main() {
     signal(SIGTERM, handle_signal);
     signal(SIGINT, handle_signal);
@@ -280,7 +280,7 @@ int main() {
     std::string backend_url = backend_env ? backend_env : "https://backend:8000";
     int interval = interval_env ? atoi(interval_env) : 60;
 
-    // An unknown LOG_LEVEL keeps INFO and is reported once the log is ready
+    // An unknown LOG_LEVEL keeps INFO and is reported after reading it
     const char* level_env = getenv("LOG_LEVEL");
     const bool level_is_valid = read_level(level_env, &minimum_level);
     if (!level_is_valid) log(Level::Warn, std::string("LOG_LEVEL has an unknown value, INFO is used"));
@@ -289,7 +289,7 @@ int main() {
         interval = 60;
     }
 
-    // The task has no default value so a missing or unknown one stops the robot
+    // Task has no default and an unknown one stops the robot
     Task task;
     if (!read_task(getenv("ROBOT_TASK"), &task)) {
         log(Level::Error, "ROBOT_TASK must be approvals or dispatch");

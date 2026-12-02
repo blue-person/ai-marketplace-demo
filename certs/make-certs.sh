@@ -1,5 +1,4 @@
 #!/bin/sh
-# Creates the certificate authority of the project and one certificate for each server
 
 set -eu
 
@@ -10,10 +9,10 @@ NEW_CA=/work/ca.pem
 DAYS=365
 RENEW_MARGIN_SECONDS=2592000
 
-# Name of each server and the id of the user that its service runs as, which is the only one that reads the key
+# Server name and the user id that reads its key
 SERVERS="web:101 backend:10001 db:999 mailpit:10004 mock-api:10002 dev:0"
 
-# Servers that are also opened from the host answer to the local names too
+# Servers opened from the host also accept the local names
 names_of() {
     case "$1" in
         web | mailpit | dev) echo "DNS:$1,DNS:localhost,IP:127.0.0.1,IP:::1" ;;
@@ -21,7 +20,7 @@ names_of() {
     esac
 }
 
-# A server pair is valid when its key has the right owner and its certificate chains, covers the name and is not close to expiry
+# Check the key owner and that the certificate chains and does not expire soon
 server_is_valid() {
     cert="$SERVERS_DIR/$1/cert.pem"
     key="$SERVERS_DIR/$1/key.pem"
@@ -32,7 +31,7 @@ server_is_valid() {
     [ "$(openssl x509 -in "$cert" -noout -pubkey)" = "$(openssl pkey -in "$key" -pubout 2>/dev/null)" ]
 }
 
-# The set is valid only when the authority and every server pair are valid
+# The set is valid when the authority and every pair are valid
 set_is_valid() {
     [ -s "$CA" ] || return 1
     openssl x509 -in "$CA" -noout -checkend "$RENEW_MARGIN_SECONDS" >/dev/null 2>&1 || return 1
@@ -41,7 +40,7 @@ set_is_valid() {
     done
 }
 
-# A volume made when a service ran as another user keeps its pair and only the owner of the key changes
+# Older volumes keep their keys so only the key owner is fixed
 fix_key_owners() {
     for server in $SERVERS; do
         key="$SERVERS_DIR/${server%:*}/key.pem"
@@ -84,7 +83,7 @@ for server in $SERVERS; do
     chmod 400 "$key"
     chmod 444 "$cert"
 
-    # The owner changes last, so no capability is needed to set the mode of a file of another user
+    # Change the owner last so chmod works on files still owned by root
     chown "$owner" "$key"
 done
 

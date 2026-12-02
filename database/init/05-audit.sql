@@ -1,4 +1,4 @@
--- Record of who did what, when and to whom. Rows are only added.
+-- Append-only log of who did what and to whom
 
 CREATE TABLE audit_events (
     id            BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -6,13 +6,13 @@ CREATE TABLE audit_events (
     category      ENUM('authn', 'authz', 'registration', 'account', 'credit', 'agent', 'execution', 'schedule', 'credential') NOT NULL,
     action        VARCHAR(50)     NOT NULL,
     outcome       ENUM('success', 'failure') NOT NULL,
-    -- Empty when nobody is signed in, for example a failed login
+    -- Empty when nobody is signed in
     actor_id      BIGINT UNSIGNED NULL,
     -- Empty when the action does not act on an account
     target_id     BIGINT UNSIGNED NULL,
     -- The email that was typed when the account does not exist
     target_label  VARCHAR(254)    NULL,
-    -- Old and new values, never passwords, hashes or API keys
+    -- Old and new values with no passwords or API keys
     details       JSON            NULL,
     CONSTRAINT fk_audit_actor FOREIGN KEY (actor_id) REFERENCES accounts (id),
     CONSTRAINT fk_audit_target FOREIGN KEY (target_id) REFERENCES accounts (id),
