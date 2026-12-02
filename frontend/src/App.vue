@@ -3,13 +3,14 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { session } from "@/session";
 import { api } from "@/api";
+import SignedInNotice from "@/views/SignedInNotice.vue";
 
 const router = useRouter();
 const route = useRoute();
 const case_name = ref("Project");
 
-// The pages that open from an email show no user, so they never look like the page of the account that is open.
-const nav_user = computed(() => (route.meta.recovery ? null : session.user));
+// The pages for people without a session are not shown while one is open, so a browser never mixes two accounts.
+const blocked = computed(() => route.meta.guest_only && session.user);
 
 onMounted(async () => {
 	try {
@@ -30,33 +31,33 @@ async function sign_out() {
 		<div class="container">
 			<RouterLink class="navbar-brand" to="/">{{ case_name }}</RouterLink>
 			<ul class="navbar-nav me-auto">
-				<li class="nav-item" v-if="nav_user">
+				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/dashboard">Dashboard</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user">
+				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/directory">Directory</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user">
+				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/credit">Credit</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user">
+				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/agents">Agents</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user && ['developer', 'company'].includes(nav_user.role)">
+				<li class="nav-item" v-if="session.user && ['developer', 'company'].includes(session.user.role)">
 					<RouterLink class="nav-link" to="/executions">Executions</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user && ['developer', 'company'].includes(nav_user.role)">
+				<li class="nav-item" v-if="session.user && ['developer', 'company'].includes(session.user.role)">
 					<RouterLink class="nav-link" to="/schedules">Schedules</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user">
+				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/password">Password</RouterLink>
 				</li>
-				<li class="nav-item" v-if="nav_user && nav_user.role === 'admin'">
+				<li class="nav-item" v-if="session.user && session.user.role === 'admin'">
 					<RouterLink class="nav-link" to="/admin">Admin</RouterLink>
 				</li>
 			</ul>
-			<div v-if="nav_user" class="d-flex align-items-center gap-3 text-white">
-				<span>{{ nav_user.name }} ({{ nav_user.role }})</span>
+			<div v-if="session.user" class="d-flex align-items-center gap-3 text-white">
+				<span>{{ session.user.name }} ({{ session.user.role }})</span>
 				<button class="btn btn-outline-light btn-sm" @click="sign_out">Sign out</button>
 			</div>
 			<div v-else class="d-flex gap-2">
@@ -66,6 +67,7 @@ async function sign_out() {
 		</div>
 	</nav>
 	<main class="container">
-		<RouterView />
+		<SignedInNotice v-if="blocked" />
+		<RouterView v-else />
 	</main>
 </template>

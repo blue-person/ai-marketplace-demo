@@ -325,13 +325,7 @@ def reset_password():
 		f"Hello {account['name']}. The password of your account was reset with the link of an email and every session "
 		"was closed. If it was not you, reset it again from the sign in page.",
 	)
-
-	# A session of another account in this browser would keep showing that account, so it ends too
-	signed_out = _close_current_session()
-	message = "Your password was reset. Sign in with the new one."
-	if signed_out:
-		message = "Your password was reset. We also signed you out of the account that was open in this browser."
-	return jsonify(message=message, signed_out=signed_out)
+	return jsonify(message="Your password was reset. Sign in with the new one.")
 
 
 # Record a failed attempt to change the password and the lock that it closed

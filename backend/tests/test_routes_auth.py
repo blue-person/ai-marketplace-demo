@@ -593,27 +593,6 @@ def test_every_failure_of_the_sign_in_says_the_same(monkeypatch):
 	assert "could not sign you in" in answers.pop().decode()
 
 
-# A reset closes the session that this browser held for another account and says so
-def test_a_reset_closes_the_session_of_another_account_in_the_browser(monkeypatch):
-	calls, client = _recovery_client(monkeypatch)
-	with client.session_transaction() as stored:
-		stored["sid"] = "session-of-another-account"
-	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
-	assert response.get_json()["signed_out"] is True
-	assert "signed you out" in response.get_json()["message"]
-	assert ("end", "session-of-another-account") in calls
-	with client.session_transaction() as stored:
-		assert "sid" not in stored
-
-
-# A reset in a browser without a session closes nothing
-def test_a_reset_without_a_session_closes_nothing(monkeypatch):
-	calls, client = _recovery_client(monkeypatch)
-	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
-	assert response.get_json()["signed_out"] is False
-	assert "end" not in [name for name, *_ in calls]
-
-
 # A sign in closes the session that the browser held before, so it does not stay valid in the server
 def test_a_sign_in_closes_the_session_of_before(monkeypatch):
 	calls, client = _login_client(monkeypatch)

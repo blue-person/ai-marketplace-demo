@@ -67,21 +67,25 @@ async function register() {
 					<option v-for="role in roles" :key="role.key" :value="role.key">{{ role.label }}</option>
 				</select>
 			</div>
+			<hr class="my-4" />
+			<p class="text-muted mb-1">
+				The fields below are optional, but completing them lets you have a more complete experience.
+			</p>
+			<p class="text-muted">
+				Keep in mind that leaving them empty will make our verification process take longer.
+			</p>
 			<div class="mb-3">
 				<label class="form-label" for="organization">Organization (optional)</label>
 				<input id="organization" v-model="form.organization" class="form-control" />
 			</div>
 			<div class="mb-3">
 				<label class="form-label" for="country">Country (optional)</label>
-				<select id="country" v-model="form.country" class="form-select" aria-describedby="profile_hint">
+				<select id="country" v-model="form.country" class="form-select">
 					<option value="">Select a country</option>
 					<option v-for="country in countries" :key="country.code" :value="country.code">
 						{{ country.name }}
 					</option>
 				</select>
-				<div id="profile_hint" class="form-text">
-					If you leave the organization and the country empty, your account will take longer to be ready.
-				</div>
 			</div>
 			<div class="mb-3">
 				<label class="form-label" for="referral_code">Referral code (optional)</label>

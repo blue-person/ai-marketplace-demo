@@ -2,7 +2,6 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api";
-import { session } from "@/session";
 
 const route = useRoute();
 const router = useRouter();
@@ -33,9 +32,7 @@ async function reset_password() {
 	}
 	try {
 		const body = { token: token.value, new_password: form.value.new_password };
-		const result = await api("/auth/reset-password", { method: "POST", body });
-		message.value = result.message;
-		if (result.signed_out) session.forget();
+		message.value = (await api("/auth/reset-password", { method: "POST", body })).message;
 		form.value = { new_password: "", repeat_password: "" };
 		token.value = "";
 	} catch (e) {
@@ -50,40 +47,34 @@ async function reset_password() {
 		<div v-if="message" class="alert alert-success py-2">
 			{{ message }} <RouterLink :to="{ name: 'login' }">Go to sign in</RouterLink>
 		</div>
-		<template v-else>
-			<div v-if="session.user" class="alert alert-warning py-2">
-				A session of {{ session.user.name }} is open in this browser. It will be closed when you change this
-				password.
+		<form v-else @submit.prevent="reset_password">
+			<div class="mb-3">
+				<label class="form-label" for="new_password">New password</label>
+				<input
+					id="new_password"
+					v-model="form.new_password"
+					type="password"
+					class="form-control"
+					autocomplete="new-password"
+					aria-describedby="password_rules"
+				/>
+				<div id="password_rules" class="form-text">{{ password_rules }}</div>
 			</div>
-			<form @submit.prevent="reset_password">
-				<div class="mb-3">
-					<label class="form-label" for="new_password">New password</label>
-					<input
-						id="new_password"
-						v-model="form.new_password"
-						type="password"
-						class="form-control"
-						autocomplete="new-password"
-						aria-describedby="password_rules"
-					/>
-					<div id="password_rules" class="form-text">{{ password_rules }}</div>
-				</div>
-				<div class="mb-3">
-					<label class="form-label" for="repeat_password">Repeat the new password</label>
-					<input
-						id="repeat_password"
-						v-model="form.repeat_password"
-						type="password"
-						class="form-control"
-						autocomplete="new-password"
-					/>
-				</div>
-				<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
-				<button class="btn btn-dark">Change password</button>
-				<p class="mt-3">
-					<RouterLink :to="{ name: 'forgot_password' }">Ask for a new link</RouterLink>
-				</p>
-			</form>
-		</template>
+			<div class="mb-3">
+				<label class="form-label" for="repeat_password">Repeat the new password</label>
+				<input
+					id="repeat_password"
+					v-model="form.repeat_password"
+					type="password"
+					class="form-control"
+					autocomplete="new-password"
+				/>
+			</div>
+			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+			<button class="btn btn-dark">Change password</button>
+			<p class="mt-3">
+				<RouterLink :to="{ name: 'forgot_password' }">Ask for a new link</RouterLink>
+			</p>
+		</form>
 	</div>
 </template>
