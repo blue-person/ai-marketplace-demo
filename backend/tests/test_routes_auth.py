@@ -418,6 +418,7 @@ def _recovery_client(monkeypatch, account=RESET_ACCOUNT, reset_result="same"):
 	)
 	monkeypatch.setattr(auth, "hash_password", lambda password: f"hash-of-{password}")
 	monkeypatch.setattr(auth.mail, "send_later", lambda *args: calls.append(("mail", args[0], args[1])))
+	monkeypatch.setattr(auth.sessions, "end", lambda token: calls.append(("end", token)))
 	return calls, _client()
 
 
@@ -590,3 +591,36 @@ def test_every_failure_of_the_sign_in_says_the_same(monkeypatch):
 		answers.add(response.get_data())
 	assert len(answers) == 1
 	assert "could not sign you in" in answers.pop().decode()
+
+
+# A reset closes the session that this browser held for another account and says so
+def test_a_reset_closes_the_session_of_another_account_in_the_browser(monkeypatch):
+	calls, client = _recovery_client(monkeypatch)
+	with client.session_transaction() as stored:
+		stored["sid"] = "session-of-another-account"
+	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
+	assert response.get_json()["signed_out"] is True
+	assert "signed you out" in response.get_json()["message"]
+	assert ("end", "session-of-another-account") in calls
+	with client.session_transaction() as stored:
+		assert "sid" not in stored
+
+
+# A reset in a browser without a session closes nothing
+def test_a_reset_without_a_session_closes_nothing(monkeypatch):
+	calls, client = _recovery_client(monkeypatch)
+	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
+	assert response.get_json()["signed_out"] is False
+	assert "end" not in [name for name, *_ in calls]
+
+
+# A sign in closes the session that the browser held before, so it does not stay valid in the server
+def test_a_sign_in_closes_the_session_of_before(monkeypatch):
+	calls, client = _login_client(monkeypatch)
+	monkeypatch.setattr(auth.sessions, "end", lambda token: calls.append(("end", token)))
+	with client.session_transaction() as stored:
+		stored["sid"] = "session-of-before"
+	assert client.post("/api/auth/login", json=_credentials()).status_code == 200
+	assert ("end", "session-of-before") in calls
+	with client.session_transaction() as stored:
+		assert stored["sid"] == "tok"

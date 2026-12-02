@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api } from "@/api";
+import { session } from "@/session";
 
 const route = useRoute();
 const router = useRouter();
@@ -32,7 +33,9 @@ async function reset_password() {
 	}
 	try {
 		const body = { token: token.value, new_password: form.value.new_password };
-		message.value = (await api("/auth/reset-password", { method: "POST", body })).message;
+		const result = await api("/auth/reset-password", { method: "POST", body });
+		message.value = result.message;
+		if (result.signed_out) session.forget();
 		form.value = { new_password: "", repeat_password: "" };
 		token.value = "";
 	} catch (e) {

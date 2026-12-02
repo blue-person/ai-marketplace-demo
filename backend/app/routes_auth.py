@@ -66,6 +66,16 @@ def _replace_hash(account_id: int, password_hash: str) -> None:
 		tx.execute("UPDATE accounts SET password_hash = %s WHERE id = %s", (password_hash, account_id))
 
 
+# Close the session that this browser holds, if any, in the server and in the cookie, and say whether there was one
+def _close_current_session() -> bool:
+	token = session.get("sid")
+	if token is None:
+		return False
+	sessions.end(token)
+	session.clear()
+	return True
+
+
 # Record the lock that a failed attempt closed and warn the owner of the account
 def _announce_lock(reservation, email: str, account_id: int | None) -> None:
 	login_throttle.record_lock(reservation, email, account_id)
@@ -252,6 +262,7 @@ def login():
 
 	# A good login forgets the failures and the cookie keeps only the random token of a new server session
 	login_throttle.clear(counted_email)
+	_close_current_session()
 	session.clear()
 	session.permanent = True
 	session["sid"] = sessions.start(account["id"])
@@ -314,7 +325,13 @@ def reset_password():
 		f"Hello {account['name']}. The password of your account was reset with the link of an email and every session "
 		"was closed. If it was not you, reset it again from the sign in page.",
 	)
-	return jsonify(message="Your password was reset. Sign in with the new one.")
+
+	# A session of another account in this browser would keep showing that account, so it ends too
+	signed_out = _close_current_session()
+	message = "Your password was reset. Sign in with the new one."
+	if signed_out:
+		message = "Your password was reset. We also signed you out of the account that was open in this browser."
+	return jsonify(message=message, signed_out=signed_out)
 
 
 # Record a failed attempt to change the password and the lock that it closed
