@@ -8,7 +8,7 @@ When a decision changes, its entry is rewritten so that the file always describe
 
 ### Parameterized queries with the plain connector
 
-Every query sends the values of the user through `%s` placeholders and no query is built by joining strings. The default cursor of `mysql-connector-python` separates the values from the statement, which was checked in its installed source. Placeholders protect values only, so a column name that depends on the request comes from a fixed list in the code.
+Every query sends the values of the user through `%s` placeholders and no query is built by joining strings, which prevents SQL injection (CWE-89). The default cursor of `mysql-connector-python` separates the values from the statement, which was checked in its installed source. Placeholders protect values only, so a column name that depends on the request comes from a fixed list in the code.
 
 The data access stays with `mysql-connector-python` and SQL written by hand, which keeps each conditional `UPDATE` visible for review.
 
@@ -18,7 +18,7 @@ The data access stays with `mysql-connector-python` and SQL written by hand, whi
 
 ### Every write in one transaction, not only the money
 
-Each operation that writes data runs in one transaction through `transaction()` in `backend/app/db.py`. The check and the change happen in the same statement, with a conditional `UPDATE` such as `WHERE balance >= amount` or `WHERE status = 'pending'`, or after a `SELECT ... FOR UPDATE`. A plain read followed by a separate write is not used, because in MySQL a plain read inside a transaction returns a snapshot that does not protect a later write. This also applies to the sign up, the approval of an account and the review of an agent, since two equal requests at the same time would break those data in the same way as a double payment.
+Each operation that writes data runs in one transaction through `transaction()` in `backend/app/db.py`, so it follows ACID (atomicity, consistency, isolation and durability). The check and the change happen in the same statement, with a conditional `UPDATE` such as `WHERE balance >= amount` or `WHERE status = 'pending'`, or after a `SELECT ... FOR UPDATE`. A plain read followed by a separate write is not used, because in MySQL a plain read inside a transaction returns a snapshot that does not protect a later write, which is the cause of race conditions such as a double spend. This also applies to the sign up, the approval of an account and the review of an agent, since two equal requests at the same time would break those data in the same way as a double payment.
 
 Rows are locked in a fixed order, the lower account id first, and a deadlock (error 1213) repeats the whole function up to three times through `retry_on_deadlock`, which uses the library `tenacity`. No email or external call happens inside an open transaction. The database also enforces the rules with unique keys, foreign keys and `CHECK` constraints, so a balance cannot become negative even if the code had a mistake.
 
@@ -36,9 +36,9 @@ Balances and ledger amounts are `DECIMAL(12,4)`, while prices and costs are `DEC
 
 ### An audit log in the same transaction and a database user with limited rights
 
-The table `audit_events` records who did what, when and on which account, with the old and the new values. An action writes its event in the same transaction, so both are saved or both are undone. Refusals, sign ins and invalid keys have no action to share a transaction with, so they are written in a short transaction of their own, and a failure there is logged without stopping the request. The details hold names, ids, amounts and reasons, and never passwords, hashes, tokens or whole keys. The address of the client is not stored, because nginx would be the only source of it and trusting a forwarded header adds its own risks.
+The table `audit_events` is the audit trail. It records who did what, when and on which account, with the old and the new values. An action writes its event in the same transaction, so both are saved or both are undone. Refusals, sign ins and invalid keys have no action to share a transaction with, so they are written in a short transaction of their own, and a failure there is logged without stopping the request. The details hold names, ids, amounts and reasons, and never passwords, hashes, tokens or whole keys. The address of the client is not stored, because nginx would be the only source of it and trusting a forwarded header adds its own risks.
 
-The backend connects to MySQL as the user `app`, created by `database/init/99-app-user.sh` with grants table by table. That user cannot update or delete rows of `audit_events`, `ledger_entries` or `transfers`, so the application cannot rewrite its own history.
+The backend connects to MySQL as the user `app`, created by `database/init/99-app-user.sh` with grants table by table. That user cannot update or delete rows of `audit_events`, `ledger_entries` or `transfers`, so the application cannot rewrite its own history. This is the principle of least privilege.
 
 **Rejected.** A log in the container output only, which is lost with the container and cannot be filtered. Database triggers to protect the log, which the root user can remove anyway.
 
@@ -48,7 +48,7 @@ The backend connects to MySQL as the user `app`, created by `database/init/99-ap
 
 ### Argon2id with the minimum settings of OWASP
 
-Passwords are stored with Argon2id using 19 MiB, 2 iterations and a parallelism of 1 through `argon2-cffi`. These are the minimum values that OWASP gives, and one hash took about 36 ms in the backend container, far below the limit of one second that OWASP suggests. Only `backend/app/passwords.py` imports the library.
+Passwords are stored as salted hashes with Argon2id, a memory hard function that slows down brute force and offline cracking, using 19 MiB, 2 iterations and a parallelism of 1 through `argon2-cffi`. These are the minimum values that OWASP gives, and one hash took about 36 ms in the backend container, far below the limit of one second that OWASP suggests. Only `backend/app/passwords.py` imports the library.
 
 **Rejected.** bcrypt, which OWASP keeps for legacy systems and which cuts the password at 72 bytes. scrypt and PBKDF2, which OWASP ranks lower. A pepper, which OWASP calls optional and asks to keep in a secrets vault that this project does not have.
 
@@ -66,7 +66,7 @@ The length follows NIST and OWASP, which call a password under 15 characters wea
 
 ### One answer for every failed sign in
 
-A wrong password, an unknown email and an account that is pending, rejected or suspended all get the same 401 with the same text. The text asks the person to check the credentials and mentions that a new account may still be under review, so it helps the two cases that a legitimate person can fix without revealing which one applies. When the email does not exist, the password is still checked against a dummy hash so the time is similar.
+A wrong password, an unknown email and an account that is pending, rejected or suspended all get the same 401 with the same text, which prevents user enumeration (CWE-204). The text asks the person to check the credentials and mentions that a new account may still be under review, so it helps the two cases that a legitimate person can fix without revealing which one applies. When the email does not exist, the password is still checked against a dummy hash so the time is similar, which prevents a timing attack.
 
 **Rejected.** Showing the status of the account after a right password, which would tell it to whoever guesses the password.
 
@@ -74,7 +74,7 @@ A wrong password, an unknown email and an account that is pending, rejected or s
 
 ### A lock after ten failures that doubles each time
 
-The tenth failed attempt for an email locks it for 30 minutes, and each new lock lasts twice as long as the one before, up to 24 hours. A good sign in or the Unlock button of an administrator resets the count. Each attempt is counted before the password is checked, inside a transaction that locks the counter, so forty simultaneous attempts cannot get more than ten checks.
+The tenth failed attempt for an email locks it for 30 minutes, and each new lock lasts twice as long as the one before, up to 24 hours. A good sign in or the Unlock button of an administrator resets the count. This limits brute force attacks on passwords. Each attempt is counted before the password is checked, inside a transaction that locks the counter, so forty simultaneous attempts cannot get more than ten checks.
 
 During a lock the route answers 429 with `Retry-After`, which differs from the generic answer above. To keep the answer from revealing which accounts exist, the counter is kept for any email, with or without an account, in the table `login_throttle` under a hash of the email. The count uses the email stored in the account, because MySQL treats spellings that differ only in case or accents as the same account.
 
@@ -84,7 +84,7 @@ During a lock the route answers 429 with `Retry-After`, which differs from the g
 
 ### The owner is warned by email when a lock starts
 
-A lock can be started by a stranger who types wrong passwords. When that happens on an account with a verified email, the owner receives an email that says how long the lock lasts and links the page to recover the password, which works during a lock. The link carries no token, so no secret is created for each attempt of a stranger. At most one warning goes out per account each hour, so the warning cannot be used to fill the inbox.
+A lock can be started by a stranger who types wrong passwords, which is a denial of service against the owner. When that happens on an account with a verified email, the owner receives an email that says how long the lock lasts and links the page to recover the password, which works during a lock. The link carries no token, so no secret is created for each attempt of a stranger. At most one warning goes out per account each hour, so the warning cannot be used to fill the inbox.
 
 **Rejected.** A link with a token in each warning. A warning for every lock without a limit. A code by email at the sign in, which ASVS does not accept as a factor.
 
@@ -92,7 +92,7 @@ A lock can be started by a stranger who types wrong passwords. When that happens
 
 ### Sessions stored in the server
 
-A session is a row of the table `sessions`, and the cookie holds only a random token whose hash is stored. A request renews the session with one `UPDATE` that applies only when the session is open, was used in the last 15 minutes and started less than 8 hours ago, so an expired session cannot come back. The sign out closes the row, so a copy of the cookie stops working. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`.
+A session is a row of the table `sessions`, and the cookie holds only a random token whose hash is stored. A request renews the session with one `UPDATE` that applies only when the session is open, was used in the last 15 minutes and started less than 8 hours ago, so an expired session cannot come back. The sign out closes the row, so a stolen copy of the cookie stops working, which limits session hijacking. The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`.
 
 **Rejected.** A signed cookie with a short lifetime, which the server cannot revoke at the sign out.
 
@@ -126,7 +126,7 @@ The pages for visitors are the sign in, the sign up, the forgotten password, the
 
 ### One table for every link sent by email
 
-Verification links, recovery links and the limits of the notices all live in the table `email_tokens`, known only to `backend/app/email_tokens.py`. A token has 32 random bytes and only its SHA-256 hash is stored. It is spent with one `UPDATE` that also checks the expiry and the purpose, so two uses at the same time cannot both succeed. The same table enforces the waiting time between two emails of the same kind to one account.
+Verification links, recovery links and the limits of the notices all live in the table `email_tokens`, known only to `backend/app/email_tokens.py`. A token has 32 random bytes and only its SHA-256 hash is stored. It is spent with one `UPDATE` that also checks the expiry and the purpose, so two uses at the same time cannot both succeed and a link cannot be replayed. The same table enforces the waiting time between two emails of the same kind to one account.
 
 **Rejected.** `itsdangerous`, whose signed tokens have an expiry but cannot be spent once, so a table would be needed anyway. Flask-Security-Too, which would replace the sign in, the sessions and the lock that already exist.
 
@@ -142,7 +142,7 @@ A link looks like `/verify#<token>`. The browser does not send the part after `#
 
 ### The sign up answers the same for every email
 
-The sign up answers 201 with the same text for a new email and for one that already has an account, so it does not reveal who is registered. A new email gets the account and a verification link. A known email creates nothing, and its owner receives an email that says someone tried to use the address, links the recovery page and gives `SECURITY_CONTACT_EMAIL` to report the attempt. Only the owner reads that inbox, so it is the one place where the truth can be told. That email goes out at most once an hour.
+The sign up answers 201 with the same text for a new email and for one that already has an account, so it does not reveal who is registered, which prevents user enumeration. A new email gets the account and a verification link. A known email creates nothing, and its owner receives an email that says someone tried to use the address, links the recovery page and gives `SECURITY_CONTACT_EMAIL` to report the attempt. Only the owner reads that inbox, so it is the one place where the truth can be told. That email goes out at most once an hour.
 
 **Rejected.** The same email for both cases, which would send the owner a link that creates nothing.
 
@@ -178,7 +178,7 @@ The bonus is 5.00 USD with a limit of five per referrer. A unique key on the ref
 
 ### One permission policy with Cadurso
 
-Every permission lives in `backend/app/rbac.py` as a rule of the library Cadurso, and the rest of the code calls `can()` and `require()`. The role and the status of the account are read from the database on each request, so a suspended account loses its powers at once. An account that is not active is denied before any rule runs. The team chose Cadurso because it already knew it and wanted a small library. Its source was read in full before use, and it denies by default.
+Every permission lives in `backend/app/rbac.py` as a rule of the library Cadurso, which implements role based access control (RBAC), and the rest of the code calls `can()` and `require()`. The role and the status of the account are read from the database on each request, so a suspended account loses its powers at once. An account that is not active is denied before any rule runs. The team chose Cadurso because it already knew it and wanted a small library. Its source was read in full before use, and it denies by default.
 
 **Rejected.** Casbin, which is heavier than the project needs. A policy written by the team without a library.
 
@@ -192,7 +192,7 @@ Only an administrator can approve accounts by hand or reactivate them, so the pl
 
 ### Each robot has its own account and key
 
-The approval robot has the role `bot` and the dispatch robot has the role `dispatcher`. Each signs in with its own API key, so each key can do only its own task and a leaked key can be traced and revoked alone. The seed stops when both keys are equal, because the unique key on the hash would otherwise leave one robot without a key and the failure would only appear later. The robots use `/api/internal`, which nginx hides from outside.
+The approval robot has the role `bot` and the dispatch robot has the role `dispatcher`. Each signs in with its own API key, so each key can do only its own task, which applies least privilege, and a leaked key can be traced and revoked alone. The seed stops when both keys are equal, because the unique key on the hash would otherwise leave one robot without a key and the failure would only appear later. The robots use `/api/internal`, which nginx hides from outside.
 
 **Rejected.** A shared token, as in the template.
 
@@ -214,7 +214,7 @@ The administrators are John Doe and Jane Doe, with the addresses `a-johndoe@mark
 
 ### The test endpoint of an agent is stored and never called
 
-A developer gives a test endpoint for each agent, and the backend checks its format but never connects to it. Only the owner and the administrators see it. A server that calls any address chosen by a user is exposed to server side request forgery (SSRF), and OWASP says that when the destinations cannot be listed in advance a denylist is the best option and still not a wall. Storing the address as data avoids the problem entirely.
+A developer gives a test endpoint for each agent, and the backend checks its format but never connects to it. Only the owner and the administrators see it. A server that calls any address chosen by a user is exposed to server side request forgery (SSRF, CWE-918), and OWASP says that when the destinations cannot be listed in advance a denylist is the best option and still not a wall. Storing the address as data avoids the problem entirely.
 
 **Rejected.** Resolving the domain at publication, which does not stop DNS rebinding. Calling the address to prove that it answers.
 
@@ -222,7 +222,7 @@ A developer gives a test endpoint for each agent, and the backend checks its for
 
 ### An idempotency key is required to run an agent
 
-The route that runs an agent requires the header `Idempotency-Key` with a UUID. A repeated request with the same key returns the saved result and charges nothing. The same key with another prompt answers 422, and a key whose first request is still running answers 409.
+The route that runs an agent requires the header `Idempotency-Key` with a UUID. This makes the route idempotent. A repeated request with the same key returns the saved result and charges nothing, so a retry or a replay cannot cause a double charge. The same key with another prompt answers 422, and a key whose first request is still running answers 409.
 
 **Rejected.** An optional header, because a client that omits it can be charged twice by a retry.
 
@@ -230,7 +230,7 @@ The route that runs an agent requires the header `Idempotency-Key` with a UUID. 
 
 ### Charge first, call the AI service outside the transaction, then pay or refund
 
-An execution is charged and saved as pending in one transaction. The AI service is called after the commit, and a second transaction either pays the developer and the platform or returns the price through a new ledger entry. Each closing step applies only to a pending execution, so a payment and a refund cannot both happen. A pending execution older than two minutes is refunded the next time its owner reads the history or runs an agent. The developer runs the own agents for free.
+An execution is charged and saved as pending in one transaction. The AI service is called after the commit, and a second transaction either pays the developer and the platform or returns the price through a new ledger entry, which is a compensating transaction that keeps the ledger append only. Each closing step applies only to a pending execution, so a payment and a refund cannot both happen. A pending execution older than two minutes is refunded the next time its owner reads the history or runs an agent. The developer runs the own agents for free.
 
 **Rejected.** Paying the developer first, which would need two reversals on failure. Keeping the transaction open during the call.
 
@@ -270,7 +270,7 @@ A page of another site can make the browser send a request with the session cook
 
 ### Text interpolation, a content policy and a cookie that scripts cannot read
 
-The views show data from users with the interpolation of Vue, which inserts it as text, and no view uses `v-html`. nginx adds a Content Security Policy that allows only the same origin, plus `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. The session cookie is `HttpOnly`, so `session.js` asks the backend who is signed in.
+To prevent cross site scripting (XSS, CWE-79), the views show data from users with the interpolation of Vue, which inserts it as text, and no view uses `v-html`. nginx adds a Content Security Policy that allows only the same origin, plus `nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. The session cookie is `HttpOnly`, so `session.js` asks the backend who is signed in.
 
 **Rejected.** A sanitizer such as DOMPurify, since no view needs HTML from users. A policy with nonces, which needs a new value on each response of static files.
 
@@ -278,7 +278,7 @@ The views show data from users with the interpolation of Vue, which inserts it a
 
 ### No CORS and no addresses taken from users
 
-The interface and the API share one origin, so the backend sends no CORS header. The template returned any `Origin` with permission to send credentials. The template also had a route that called any address given in `?url=`, which was replaced by `GET /api/external-api/status`. That route asks the AI service for its list of models and answers one of two fixed sentences, and the reason of a failure goes only to the log.
+The interface and the API share one origin, so the backend sends no Cross-Origin Resource Sharing (CORS) header. The template returned any `Origin` with permission to send credentials. The template also had a route that called any address given in `?url=`, which was replaced by `GET /api/external-api/status`. That route asks the AI service for its list of models and answers one of two fixed sentences, and the reason of a failure goes only to the log.
 
 **Rejected.** A list of allowed origins, because no other origin uses the API.
 
@@ -286,13 +286,13 @@ The interface and the API share one origin, so the backend sends no CORS header.
 
 ### No cached API answers and no version in the server header
 
-Every answer under `/api/` carries `Cache-Control: no-store`, because the answers hold balances, prompts and the audit log. The backend adds it, since nginx would drop the security headers in any `location` with its own `add_header`. nginx sends `server_tokens off`, so the version is hidden. The directory needs a session, so a visitor cannot list the names and roles of the accounts.
+Every answer under `/api/` carries `Cache-Control: no-store`, because the answers hold balances, prompts and the audit log, and a cache could expose sensitive data. The backend adds it, since nginx would drop the security headers in any `location` with its own `add_header`. nginx sends `server_tokens off`, so the version is hidden. The directory needs a session, so a visitor cannot list the names and roles of the accounts.
 
 **Sources.** OWASP [HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html).
 
 ### A local certificate authority made at the first start
 
-The service `certs` creates a certificate authority, signs one certificate for each server and deletes the key of the authority, so no further certificate can be signed. Each server can read only its own key. Every connection uses TLS and checks the certificate and the name of the server, including the ones inside Docker, because passwords, keys and sessions cross them. The services use TLS 1.3 between them, and port 8443 accepts 1.2 and 1.3 for older browsers.
+The service `certs` creates a certificate authority, signs one certificate for each server and deletes the key of the authority, so no further certificate can be signed. Each server can read only its own key. Every connection uses TLS and checks the certificate and the name of the server, including the ones inside Docker, because passwords, keys and sessions cross them, and plain text would allow a man in the middle (MITM) attack. The services use TLS 1.3 between them, and port 8443 accepts 1.2 and 1.3 for older browsers.
 
 **Rejected.** One self signed certificate per server, which every client would have to trust separately. Keeping the key of the authority, which could sign anything. Certificates in the repository, which would share the private keys. mkcert, which has to be installed on each machine. Plain text inside the Docker network.
 
@@ -300,13 +300,13 @@ The service `certs` creates a certificate authority, signs one certificate for e
 
 ### Services run as users without privileges
 
-Every service that stays running uses a fixed user id without root rights, and the files copied into the images belong to root, so a compromised process cannot change its own program. The ids are fixed because each private key belongs to the user that reads it. Only `certs` runs as root, because it must give each key to another user. It drops all capabilities except `CHOWN` and `DAC_READ_SEARCH`, has no network and exits before the servers start.
+Every service that stays running uses a fixed user id without root rights, and the files copied into the images belong to root, so a compromised process cannot change its own program or escalate privileges. The ids are fixed because each private key belongs to the user that reads it. Only `certs` runs as root, because it must give each key to another user. It drops all capabilities except `CHOWN` and `DAC_READ_SEARCH`, has no network and exits before the servers start.
 
 **Sources.** OWASP [Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) and [capabilities(7)](https://man7.org/linux/man-pages/man7/capabilities.7.html).
 
 ### No default secrets and few published ports
 
-No password or key has a value in the code. `docker-compose.yml` marks each one as required with `${VAR:?error}`, because an unset variable would otherwise become an empty password. MySQL publishes no port, and Mailpit is published on `127.0.0.1` only.
+No password or key has a value in the code, which avoids hard coded credentials (CWE-798). `docker-compose.yml` marks each one as required with `${VAR:?error}`, because an unset variable would otherwise become an empty password. MySQL publishes no port, and Mailpit is published on `127.0.0.1` only.
 
 **Rejected.** Random values generated at startup, because the testers need to know the passwords.
 
