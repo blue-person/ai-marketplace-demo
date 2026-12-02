@@ -1,5 +1,6 @@
 # Import libraries
 from contextlib import contextmanager
+from flask import Flask
 
 # Import modules
 from app import registration
@@ -72,19 +73,39 @@ def _use_notice(monkeypatch, tx):
 	return events, sent
 
 
+# App with the public address and the contact of the owner, so the text of the notice can be built
+def _app():
+	app = Flask("test")
+	app.config.update(PUBLIC_URL="https://site.test", SECURITY_CONTACT_EMAIL="security@site.test")
+	return app
+
+
 # The owner gets one notice and the attempt is written in the audit log
 def test_the_owner_of_an_address_gets_a_notice(monkeypatch):
 	events, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}))
-	registration.notify_existing_owner("ana@marketplace.test")
+	with _app().app_context():
+		registration.notify_existing_owner("ana@marketplace.test")
 	assert events == ["registration_duplicate"]
-	assert sent[0][0] == "ana@marketplace.test"
-	assert "Ana" in sent[0][2]
+	assert sent[0][:2] == ("ana@marketplace.test", "You already have an account")
+
+
+# The notice says that the account exists, links the page of the recovery and tells whom to report to
+def test_the_notice_text_is_clear_and_has_the_two_ways_out(monkeypatch):
+	_, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}))
+	with _app().app_context():
+		registration.notify_existing_owner("ana@marketplace.test")
+	body = sent[0][2]
+	assert body.startswith("Hello Ana,")
+	assert "you already have one" in body and "Nothing has changed in your account" in body
+	assert "https://site.test/forgot-password" in body and "#" not in body and "?" not in body
+	assert "report it to us at security@site.test" in body
 
 
 # During the cooldown no email goes out but the attempt is still written
 def test_no_notice_during_the_cooldown(monkeypatch):
 	events, sent = _use_notice(monkeypatch, NoticeTx({"id": 7, "name": "Ana"}, recent={"found": 1}))
-	registration.notify_existing_owner("ana@marketplace.test")
+	with _app().app_context():
+		registration.notify_existing_owner("ana@marketplace.test")
 	assert events == ["registration_duplicate"] and sent == []
 
 

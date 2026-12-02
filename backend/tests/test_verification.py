@@ -85,9 +85,9 @@ def test_a_second_link_of_a_verified_account_writes_no_event(monkeypatch):
 	"account, issued, sends",
 	[
 		(None, "tok", 0),
-		({"id": 7, "name": "Ana", "email_verified_at": "2026-12-01"}, "tok", 0),
-		({"id": 7, "name": "Ana", "email_verified_at": None}, None, 0),
-		({"id": 7, "name": "Ana", "email_verified_at": None}, "tok", 1),
+		({"id": 7, "name": "Ana", "status": "pending", "email_verified_at": "2026-12-01"}, "tok", 0),
+		({"id": 7, "name": "Ana", "status": "pending", "email_verified_at": None}, None, 0),
+		({"id": 7, "name": "Ana", "status": "pending", "email_verified_at": None}, "tok", 1),
 	],
 )
 def test_resend_sends_only_when_the_account_needs_a_link(monkeypatch, account, issued, sends):
@@ -101,7 +101,7 @@ def test_resend_sends_only_when_the_account_needs_a_link(monkeypatch, account, i
 def test_the_email_has_the_link(monkeypatch):
 	_, sent = _use(monkeypatch, FakeTx())
 	with _client().app_context():
-		verification.send_link("Ana", "ana@marketplace.test", "abc")
+		verification.send_link("Ana", "ana@marketplace.test", "abc", "pending")
 	assert "https://site.test/verify#abc" in sent[0][2]
 	assert sent[0][0] == "ana@marketplace.test"
 
@@ -147,3 +147,31 @@ def test_resend_hands_everything_to_the_background(monkeypatch):
 	monkeypatch.setattr(verification, "_new_token", lambda email: seen.append("database"))
 	verification.resend_link("ana@marketplace.test")
 	assert seen == [(verification._send_new_link, ("ana@marketplace.test",))]
+
+
+# The email tells what happens after the check, which depends on the status of the account
+@pytest.mark.parametrize(
+	"status, sentence",
+	[
+		("pending", "your account will be reviewed and we will email you when it is approved"),
+		("active", "you can sign in"),
+	],
+)
+def test_the_email_says_what_comes_after_the_check(monkeypatch, status, sentence):
+	_, sent = _use(monkeypatch, FakeTx())
+	with _client().app_context():
+		verification.send_link("Ana", "ana@marketplace.test", "abc", status)
+	body = sent[0][2]
+	assert body.startswith("Hello Ana,") and sentence in body
+	assert "expires in 24 hours" in body and "you did not sign up, you can ignore this email" in body
+
+
+# The link of a sign up goes out through the background and never inside the request
+def test_send_link_uses_the_background(monkeypatch):
+	_, sent = _use(monkeypatch, FakeTx())
+	monkeypatch.setattr(
+		verification.mail, "send", lambda *args: (_ for _ in ()).throw(AssertionError("sent in the request"))
+	)
+	with _client().app_context():
+		verification.send_link("Ana", "ana@marketplace.test", "abc", "pending")
+	assert len(sent) == 1

@@ -526,3 +526,22 @@ def test_a_password_change_that_closes_the_lock_warns_the_owner(monkeypatch):
 	calls, client = _change_client(monkeypatch, password_ok=False, lock={"closed_level": 1, "closed_seconds": 1800})
 	assert _change(client).status_code == 403
 	assert ("warn", STORED_EMAIL, 1800) in calls
+
+
+# The answer of the sign up has a title and a text that claim nothing about the account
+def test_the_sign_up_answer_has_a_title_and_claims_nothing_about_the_account(monkeypatch):
+	_fake_signup(monkeypatch, duplicate=False)
+	body = _register().get_json()
+	assert body == {
+		"title": "Check your email",
+		"message": "We received your request and we sent you an email so you can continue. "
+		"If you do not see it, check the spam folder.",
+	}
+	assert "created" not in body["message"].lower() and "account" not in body["message"].lower()
+
+
+# The new account gets the verification email with its status
+def test_the_verification_email_of_a_new_account_gets_its_status(monkeypatch):
+	calls = _fake_signup(monkeypatch, duplicate=False)
+	_register()
+	assert calls["links"][0][3] == "pending"

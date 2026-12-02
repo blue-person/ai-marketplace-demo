@@ -29,6 +29,11 @@ SECONDS_PER_MINUTE = 60
 MAX_EMAIL_LENGTH = 254
 MAX_TOKEN_LENGTH = 100
 INVALID_LINK = "The link is not valid or has expired."
+SIGN_UP_TITLE = "Check your email"
+SIGN_UP_MESSAGE = (
+	"We received your request and we sent you an email so you can continue. "
+	"If you do not see it, check the spam folder."
+)
 
 
 # Insert the account and its verification token in one transaction and repeat it after a deadlock
@@ -144,13 +149,8 @@ def register():
 	# The account needs approval only when its role requires it in case.json
 	status = "pending" if roles[role]["requires_approval"] else "active"
 
-	# Pick the message that matches the approval status, the same for an email that is new and one that is not
-	text = (
-		"Your account was created and is pending approval."
-		if status == "pending"
-		else "Your account was created and you can now sign in."
-	)
-	answer = jsonify(message=f"{text} Check your email to verify your address.")
+	# The answer says only what happens next, so it is the same for an email that is new and one that is not
+	answer = jsonify(title=SIGN_UP_TITLE, message=SIGN_UP_MESSAGE)
 
 	# The unique key on the email decides which of two simultaneous sign ups wins and the others get the same answer
 	try:
@@ -161,7 +161,7 @@ def register():
 	except DuplicateError:
 		notify_existing_owner(email)
 	else:
-		verification.send_link(name, email, token, f"{text} ")
+		verification.send_link(name, email, token, status)
 	return answer, 201
 
 

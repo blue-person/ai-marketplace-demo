@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 # Import modules
+from .email_address import InvalidEmailError, normalize_email
 from .sessions import ABSOLUTE_TIMEOUT_SECONDS
 from .tls import ca_file
 
@@ -37,6 +38,15 @@ def db_params() -> dict:
 		"ssl_verify_identity": True,
 		"tls_versions": ["TLSv1.3"],
 	}
+
+
+# Read the address where people report an attempt that was not theirs, with a default inside the case
+def security_contact(case: dict) -> str:
+	address = os.environ.get("SECURITY_CONTACT_EMAIL", "").strip() or f"security@{case['key']}.test"
+	try:
+		return normalize_email(address)
+	except InvalidEmailError as error:
+		raise RuntimeError("SECURITY_CONTACT_EMAIL must be an email address") from error
 
 
 # Pick the address of the external API and the authorities that verify it
@@ -76,6 +86,7 @@ def load_config() -> dict:
 		"SMTP_HOST": os.environ.get("SMTP_HOST", "mailpit"),
 		"SMTP_PORT": int(os.environ.get("SMTP_PORT", "1025")),
 		"PUBLIC_URL": public_url(),
+		"SECURITY_CONTACT_EMAIL": security_contact(case),
 		"MAIL_FROM": os.environ.get("MAIL_FROM", f"no-reply@{case['key']}.test"),
 		**external_api_settings(case),
 		"EXTERNAL_API_KEY": os.environ.get("EXTERNAL_API_KEY", ""),

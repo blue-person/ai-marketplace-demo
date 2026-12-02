@@ -1,6 +1,7 @@
 # Import libraries
 import secrets
 from decimal import Decimal
+from flask import current_app
 
 # Import modules
 from . import audit, email_tokens, mail
@@ -222,14 +223,21 @@ def _claim_notice(email: str) -> str | None:
 		return account["name"] if email_tokens.claim_notice(tx, account["id"], NOTICE_PURPOSE) else None
 
 
+# Build the text for the owner, which is the only place that can say that the account exists
+def _owner_message(name: str) -> str:
+	return (
+		f"Hello {name},\n\n"
+		"You are receiving this email because someone tried to create an account with this address, "
+		"but our system shows that you already have one. Nothing has changed in your account.\n\n"
+		"If it was you, you can reset your password with this link:\n\n"
+		f"{current_app.config['PUBLIC_URL']}/forgot-password\n\n"
+		"If it was not you, you can ignore this email. Please also report it to us at "
+		f"{current_app.config['SECURITY_CONTACT_EMAIL']}."
+	)
+
+
 # Tell the owner of an address that someone tried to sign up with it, at most once an hour
 def notify_existing_owner(email: str) -> None:
 	name = _claim_notice(email)
 	if name is not None:
-		mail.send_later(
-			email,
-			"Someone tried to register your email",
-			f"Hello {name}. Someone asked to create an account with this address, which already has one. "
-			"If it was you, sign in with your password. If you never verified your email, open the page "
-			"/verify of the site to ask for a new link. If it was not you, you can ignore this message.",
-		)
+		mail.send_later(email, "You already have an account", _owner_message(name))
