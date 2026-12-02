@@ -1,16 +1,23 @@
 <script setup>
+// Import libraries
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+
+// Import modules
 import { api } from "@/api";
 import { session } from "@/session";
 
+// Route for the expired notice and router for the redirect
 const route = useRoute();
 const router = useRouter();
+
+// Form values and the error of the last sign in
 const email = ref("");
 const password = ref("");
 const error = ref("");
 const error_title = ref("");
 
+// Sign in and open the dashboard after storing the user
 async function login() {
 	error.value = "";
 	error_title.value = "";
@@ -31,6 +38,8 @@ async function login() {
 <template>
 	<div class="col-md-5">
 		<h1 class="h3 mb-3">Sign in</h1>
+
+		<!-- Sign in form -->
 		<form @submit.prevent="login">
 			<div class="mb-3">
 				<label class="form-label" for="email">Email</label>

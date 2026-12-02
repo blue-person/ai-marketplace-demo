@@ -1,26 +1,42 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 import AdminAgents from "@/views/AdminAgents.vue";
 import AdminExecutions from "@/views/AdminExecutions.vue";
 import AdminSchedules from "@/views/AdminSchedules.vue";
 
+// Requests and accounts loaded from the backend
 const registrations = ref([]);
 const accounts = ref([]);
+
+// Constants
 const action_labels = { suspend: "Suspend", reactivate: "Reactivate" };
+
+// State of the requests tab and its reject dialog
 const loaded = ref(false);
 const reasons = ref([]);
 const rejecting = ref(null);
 const reason = ref("");
+
+// Feedback from the last action
 const message = ref("");
 const error = ref("");
+
+// Active tab of the admin panel
 const tab = ref("requests");
+
+// Audit log events and its filters
 const events = ref([]);
 const categories = ref([]);
 const category = ref("");
 const account = ref("");
 const next_before_id = ref(null);
 const audit_error = ref("");
+
+// Labels of the audit categories
 const category_labels = {
 	authn: "Authentication",
 	authz: "Authorization",
@@ -33,7 +49,7 @@ const category_labels = {
 	credential: "Credential",
 };
 
-// The backend sends the list, so the page only shows it again after each action.
+// Read the requests and accounts from the backend
 async function load() {
 	try {
 		const data = await api("/admin/registrations");
@@ -46,6 +62,7 @@ async function load() {
 	loaded.value = true;
 }
 
+// Run an admin action and reload the lists
 async function run(path, body) {
 	message.value = "";
 	error.value = "";
@@ -57,40 +74,47 @@ async function run(path, body) {
 	await load();
 }
 
+// Send a decision on a registration request
 function decide(registration, action, body) {
 	return run(`/admin/registrations/${registration.id}/${action}`, body);
 }
 
+// Ask for confirmation before unlocking an account
 function unlock(account) {
 	if (confirm(`Unlock ${account.email}?`)) run(`/admin/accounts/${account.id}/unlock`);
 }
 
+// Ask for confirmation before suspending or reactivating
 function change_account(account) {
 	if (confirm(`${action_labels[account.action]} ${account.email}?`)) {
 		run(`/admin/accounts/${account.id}/${account.action}`);
 	}
 }
 
+// Ask for confirmation before approving a registration
 function approve(registration) {
 	if (confirm(`Approve ${registration.email}?`)) decide(registration, "approve");
 }
 
+// Open the reject dialog for a registration
 function open_reject(registration) {
 	reason.value = "";
 	rejecting.value = registration;
 }
 
+// Close the reject dialog without changes
 function cancel_reject() {
 	rejecting.value = null;
 }
 
+// Send the rejection with the chosen reason
 async function confirm_reject() {
 	const registration = rejecting.value;
 	rejecting.value = null;
 	await decide(registration, "reject", { reason: reason.value });
 }
 
-// The backend filters and pages the log, so the page only asks again and shows what arrives.
+// Read the audit log with the filters and the next page
 async function load_audit(older = false) {
 	audit_error.value = "";
 	const params = new URLSearchParams();
@@ -107,25 +131,30 @@ async function load_audit(older = false) {
 	}
 }
 
+// Open the audit tab and read the first page
 function open_audit() {
 	tab.value = "audit";
 	load_audit();
 }
 
+// Filter the audit log by category
 function pick_category(key) {
 	category.value = key;
 	load_audit();
 }
 
+// Show a date from the backend in the language of the browser
 function format_time(text) {
 	return new Date(text).toLocaleString();
 }
 
+// Load the requests when the page opens
 onMounted(load);
 </script>
 
 <template>
 	<div>
+		<!-- Tabs of the admin panel -->
 		<ul class="nav nav-tabs mb-4">
 			<li class="nav-item">
 				<button class="nav-link" :class="{ active: tab === 'requests' }" @click="tab = 'requests'">
@@ -154,6 +183,7 @@ onMounted(load);
 		<AdminExecutions v-if="tab === 'executions'" />
 		<AdminSchedules v-if="tab === 'schedules'" />
 
+		<!-- Audit log with its filters and events -->
 		<div v-if="tab === 'audit'">
 			<h1 class="h3 mb-3">Audit log</h1>
 			<div v-if="audit_error" class="alert alert-danger py-2">{{ audit_error }}</div>
@@ -219,6 +249,7 @@ onMounted(load);
 			<button v-if="next_before_id" class="btn btn-outline-secondary" @click="load_audit(true)">Older</button>
 		</div>
 
+		<!-- Registration requests and the accounts -->
 		<div v-if="tab === 'requests'">
 			<h1 class="h3 mb-3">Registration requests</h1>
 			<div v-if="message" class="alert alert-success py-2">{{ message }}</div>
@@ -308,6 +339,7 @@ onMounted(load);
 			</table>
 		</div>
 
+		<!-- Modal to choose the rejection reason -->
 		<div v-if="rejecting">
 			<div class="modal d-block" tabindex="-1" role="dialog">
 				<div class="modal-dialog modal-dialog-centered">

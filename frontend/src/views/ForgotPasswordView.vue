@@ -1,12 +1,16 @@
 <script setup>
+// Import libraries
 import { ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Form value and feedback of the request
 const email = ref("");
 const message = ref("");
 const error = ref("");
 
-// The answer is the same for every address, so the page never says if the account exists.
+// Show one answer for every address so accounts are not revealed
 async function ask() {
 	message.value = "";
 	error.value = "";
@@ -21,6 +25,8 @@ async function ask() {
 <template>
 	<div class="col-md-5">
 		<h1 class="h3 mb-3">Forgot your password?</h1>
+
+		<!-- Form with the email to send the link to -->
 		<form @submit.prevent="ask">
 			<div class="mb-3">
 				<label class="form-label" for="email">Email</label>

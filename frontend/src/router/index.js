@@ -1,4 +1,7 @@
+// Import libraries
 import { createRouter, createWebHistory } from "vue-router";
+
+// Import modules
 import { session } from "@/session";
 import HomeView from "@/views/HomeView.vue";
 import LoginView from "@/views/LoginView.vue";
@@ -15,6 +18,7 @@ import AgentsView from "@/views/AgentsView.vue";
 import ExecutionsView from "@/views/ExecutionsView.vue";
 import SchedulesView from "@/views/SchedulesView.vue";
 
+// Router with the pages and their access rules
 const router = createRouter({
 	history: createWebHistory(),
 	routes: [
@@ -51,11 +55,13 @@ const router = createRouter({
 			component: SchedulesView,
 			meta: { requires_session: true, roles: ["developer", "company"] },
 		},
-		// The role check here only saves a click, because the backend refuses the requests of other roles
+
+		// Role check only saves a click the backend still decides
 		{ path: "/admin", name: "admin", component: AdminView, meta: { requires_session: true, roles: ["admin"] } },
 	],
 });
 
+// Guard that checks the session and the role for each page
 router.beforeEach((to) => {
 	if (!to.meta.requires_session) return true;
 	if (!session.is_active()) return { name: "login" };

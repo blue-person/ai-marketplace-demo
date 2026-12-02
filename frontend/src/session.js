@@ -1,8 +1,10 @@
-// Session state in the browser. It is stored in localStorage so it
-// survives a page reload.
+// Import libraries
 import { reactive } from "vue";
+
+// Import modules
 import { api } from "./api";
 
+// Read the saved user and return null when the saved data is broken
 function read_stored_user() {
 	try {
 		return JSON.parse(localStorage.getItem("user"));
@@ -11,20 +13,23 @@ function read_stored_user() {
 	}
 }
 
+// Current user and its saved copy in localStorage
 export const session = reactive({
 	user: read_stored_user(),
 
+	// Store the user in memory and in localStorage
 	start(user) {
 		this.user = user;
 		localStorage.setItem("user", JSON.stringify(user));
 	},
 
+	// Remove the user from memory and localStorage
 	forget() {
 		this.user = null;
 		localStorage.removeItem("user");
 	},
 
-	// Only the backend knows if the stored session still works, and a 401 is handled by the hook of the API client
+	// Ask the backend if the stored session still works
 	async refresh() {
 		if (!this.user) return;
 		await api("/auth/me")
@@ -32,13 +37,14 @@ export const session = reactive({
 			.catch(() => {});
 	},
 
+	// Ask the backend to end the session and clear the local copy
 	async sign_out() {
 		await api("/auth/logout", { method: "POST" }).catch(() => {});
 		this.user = null;
 		localStorage.removeItem("user");
 	},
 
-	// The session cookie is HttpOnly, so the page only knows the user it stored
+	// The cookie is HttpOnly so the page only knows the saved user
 	is_active() {
 		return this.user !== null;
 	},

@@ -1,15 +1,25 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
-// The backend decides which account types and countries exist.
+// Account types and countries that the backend decides
 const roles = ref([]);
 const countries = ref([]);
+
+// Password rules shown under the password field
 const password_rules = ref("");
+
+// Form values for the sign up
 const form = ref({ name: "", email: "", password: "", role: "", organization: "", country: "", referral_code: "" });
+
+// Result and error of the sign up
 const result = ref(null);
 const error = ref("");
 
+// Load the options of the form when the page opens
 onMounted(async () => {
 	try {
 		const config = await api("/config");
@@ -22,6 +32,7 @@ onMounted(async () => {
 	}
 });
 
+// Send the sign up and clear the password after it is sent
 async function register() {
 	error.value = "";
 	try {
@@ -40,6 +51,8 @@ async function register() {
 			<h2 class="alert-heading h5">{{ result.title }}</h2>
 			<p class="mb-0">{{ result.message }}</p>
 		</div>
+
+		<!-- Sign up form with the optional fields last -->
 		<form v-else @submit.prevent="register">
 			<div class="mb-3">
 				<label class="form-label" for="name">Name</label>

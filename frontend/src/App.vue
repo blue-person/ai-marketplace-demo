@@ -1,25 +1,32 @@
 <script setup>
+// Import libraries
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+
+// Import modules
 import { session } from "@/session";
 import { api } from "@/api";
 import SignedInNotice from "@/views/SignedInNotice.vue";
 
+// Router and current route
 const router = useRouter();
 const route = useRoute();
+
+// Case name shown in the navbar until the backend answers
 const case_name = ref("Project");
 
-// The pages for people without a session are not shown while one is open, so a browser never mixes two accounts.
+// Guest pages are hidden while a session is open
 const blocked = computed(() => route.meta.guest_only && session.user);
 
+// Load the case name from the backend when the app starts
 onMounted(async () => {
 	try {
+		// Keep the generic name when the backend does not answer
 		case_name.value = (await api("/config")).name;
-	} catch {
-		/* The backend is not responding yet; keep the generic name. */
-	}
+	} catch {}
 });
 
+// Sign out and return to the home page
 async function sign_out() {
 	await session.sign_out();
 	router.push({ name: "home" });
@@ -27,9 +34,12 @@ async function sign_out() {
 </script>
 
 <template>
+	<!-- Top navigation bar -->
 	<nav class="navbar navbar-expand navbar-dark bg-dark mb-4">
 		<div class="container">
 			<RouterLink class="navbar-brand" to="/">{{ case_name }}</RouterLink>
+
+			<!-- Menu links shown by session and role -->
 			<ul class="navbar-nav me-auto">
 				<li class="nav-item" v-if="session.user">
 					<RouterLink class="nav-link" to="/dashboard">Dashboard</RouterLink>
@@ -66,6 +76,8 @@ async function sign_out() {
 			</div>
 		</div>
 	</nav>
+
+	<!-- Page content or the notice for a blocked page -->
 	<main class="container">
 		<SignedInNotice v-if="blocked" />
 		<RouterView v-else />

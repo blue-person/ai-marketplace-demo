@@ -1,12 +1,19 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Password rules and the form values
 const password_rules = ref("");
 const form = ref({ current_password: "", new_password: "", repeat_password: "" });
+
+// Feedback from the last action
 const message = ref("");
 const error = ref("");
 
+// Load the password rules from the backend when the page opens
 onMounted(async () => {
 	try {
 		password_rules.value = (await api("/config")).password_rules;
@@ -15,7 +22,7 @@ onMounted(async () => {
 	}
 });
 
-// The repeated field only helps to catch a typing mistake, and the backend decides if the password is valid.
+// The repeat field catches typos and the backend checks the password rules
 async function change_password() {
 	message.value = "";
 	error.value = "";
@@ -36,6 +43,8 @@ async function change_password() {
 <template>
 	<div class="col-md-6">
 		<h1 class="h3 mb-3">Change password</h1>
+
+		<!-- Form to change the password -->
 		<form @submit.prevent="change_password">
 			<div class="mb-3">
 				<label class="form-label" for="current_password">Current password</label>

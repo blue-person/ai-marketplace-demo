@@ -1,16 +1,24 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Agents to review and the rejection reasons from the backend
 const agents = ref([]);
 const reasons = ref([]);
 const loaded = ref(false);
+
+// State of the reject dialog
 const rejecting = ref(null);
 const reason = ref("");
+
+// Feedback from the last action
 const message = ref("");
 const error = ref("");
 
-// The backend sends the list, so the page only shows it again after each action.
+// Read the list from the backend
 async function load() {
 	try {
 		const data = await api("/admin/agents");
@@ -22,6 +30,7 @@ async function load() {
 	loaded.value = true;
 }
 
+// Run an admin action and reload the list
 async function run(agent, action, body) {
 	message.value = "";
 	error.value = "";
@@ -33,25 +42,30 @@ async function run(agent, action, body) {
 	await load();
 }
 
+// Ask for confirmation before approving
 function approve(agent) {
 	if (confirm(`Approve ${agent.name}?`)) run(agent, "approve");
 }
 
+// Open the reject dialog for an agent
 function open_reject(agent) {
 	reason.value = "";
 	rejecting.value = agent;
 }
 
+// Close the reject dialog without changes
 function cancel_reject() {
 	rejecting.value = null;
 }
 
+// Send the rejection with the chosen reason
 async function confirm_reject() {
 	const agent = rejecting.value;
 	rejecting.value = null;
 	await run(agent, "reject", { reason: reason.value });
 }
 
+// Load the list when the page opens
 onMounted(load);
 </script>
 
@@ -60,6 +74,8 @@ onMounted(load);
 		<h1 class="h3 mb-3">Agents to review</h1>
 		<div v-if="message" class="alert alert-success py-2">{{ message }}</div>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+
+		<!-- Agents waiting for review or the empty message -->
 		<p v-if="loaded && !agents.length">There are no pending agents.</p>
 		<table v-else-if="agents.length" class="table align-middle">
 			<thead>
@@ -92,6 +108,7 @@ onMounted(load);
 			</tbody>
 		</table>
 
+		<!-- Modal to choose the rejection reason -->
 		<div v-if="rejecting">
 			<div class="modal d-block" tabindex="-1" role="dialog">
 				<div class="modal-dialog modal-dialog-centered">

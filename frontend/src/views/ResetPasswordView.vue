@@ -1,17 +1,25 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+
+// Import modules
 import { api } from "@/api";
 
+// Route and router for reading and clearing the token
 const route = useRoute();
 const router = useRouter();
+
+// Reset token and the password rules
 const token = ref("");
 const password_rules = ref("");
+
+// Form values and feedback of the reset
 const form = ref({ new_password: "", repeat_password: "" });
 const message = ref("");
 const error = ref("");
 
-// The token is in the part after the #, which the browser never sends to a server, and it stays only in memory.
+// Move the token out of the URL and keep it only in memory
 onMounted(async () => {
 	token.value = route.hash.slice(1);
 	await router.replace({ path: route.path });
@@ -22,7 +30,7 @@ onMounted(async () => {
 	}
 });
 
-// The repeated field only helps to catch a typing mistake, and the backend decides if the password is valid.
+// The repeat field catches typos and the backend checks the password rules
 async function reset_password() {
 	message.value = "";
 	error.value = "";
@@ -47,6 +55,8 @@ async function reset_password() {
 		<div v-if="message" class="alert alert-success py-2">
 			{{ message }} <RouterLink :to="{ name: 'login' }">Go to sign in</RouterLink>
 		</div>
+
+		<!-- Form to choose the new password -->
 		<form v-else @submit.prevent="reset_password">
 			<div class="mb-3">
 				<label class="form-label" for="new_password">New password</label>

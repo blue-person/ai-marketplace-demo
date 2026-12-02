@@ -1,8 +1,14 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Constants
 const status_classes = { active: "text-bg-success", paused: "text-bg-warning", cancelled: "text-bg-secondary" };
+
+// Schedules of all users and the error of the last load
 const schedules = ref([]);
 const error = ref("");
 
@@ -11,7 +17,7 @@ function format_time(text) {
 	return new Date(text).toLocaleString();
 }
 
-// Show a number of seconds from the backend with the largest unit that divides it
+// Show seconds from the backend in the largest unit that divides them
 function format_period(seconds) {
 	if (seconds % 86400 === 0) return `${seconds / 86400} day(s)`;
 	if (seconds % 3600 === 0) return `${seconds / 3600} hour(s)`;
@@ -35,7 +41,7 @@ async function load() {
 	}
 }
 
-// Ask the backend to pause, resume or cancel a schedule
+// Run a schedule action on the backend then reload the list
 async function change(item, action) {
 	error.value = "";
 	try {
@@ -46,6 +52,7 @@ async function change(item, action) {
 	await load();
 }
 
+// Load the schedules when the page opens
 onMounted(load);
 </script>
 
@@ -53,6 +60,8 @@ onMounted(load);
 	<div>
 		<h1 class="h3 mb-3">Schedules</h1>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
+
+		<!-- Schedules with their controls or the empty message -->
 		<p v-if="!schedules.length">There are no schedules yet.</p>
 		<table v-else class="table align-middle">
 			<thead>

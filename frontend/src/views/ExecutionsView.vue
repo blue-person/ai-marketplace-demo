@@ -1,28 +1,50 @@
 <script setup>
+// Import libraries
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
+
+// Import modules
 import { api } from "@/api";
 import { session } from "@/session";
 
+// Constants
 const MAX_PROMPT_LENGTH = 2000;
+
+// Route with the agent id from the catalog link
 const route = useRoute();
+
+// Agents of the catalog from the backend
 const agents = ref([]);
+
+// Form values for a run
 const agent_id = ref("");
 const prompt = ref("");
+
+// Balance and the lists from the backend
 const balance = ref("");
 const history = ref([]);
 const earnings = ref([]);
+
+// Execution shown in the detail card
 const detail = ref(null);
+
+// Result and errors of the last run
 const result = ref(null);
 const error = ref("");
 const history_error = ref("");
+
+// Run state and the key that makes retries safe
 const running = ref(false);
 const idempotency_key = ref(new_key());
+
+// Status badge classes
 const status_classes = { pending: "text-bg-warning", completed: "text-bg-success", failed: "text-bg-danger" };
 
+// Role and the agent chosen in the form
 const is_developer = computed(() => session.user && session.user.role === "developer");
 const selected = computed(() => agents.value.find((agent) => String(agent.id) === String(agent_id.value)));
 
+// Make a random UUID version 4 for the idempotency key
 function new_key() {
 	const bytes = crypto.getRandomValues(new Uint8Array(16));
 	bytes[6] = (bytes[6] & 0x0f) | 0x40;
@@ -31,10 +53,12 @@ function new_key() {
 	return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+// Show a date from the backend in the language of the browser
 function format_time(text) {
 	return new Date(text).toLocaleString();
 }
 
+// Read the history of executions and the balance
 async function load_history() {
 	history_error.value = "";
 	try {
@@ -46,6 +70,7 @@ async function load_history() {
 	}
 }
 
+// Read the earnings of the developer agents
 async function load_earnings() {
 	try {
 		earnings.value = (await api("/agents/mine/executions")).earnings;
@@ -54,6 +79,7 @@ async function load_earnings() {
 	}
 }
 
+// Run the agent with an idempotency key for the request
 async function run() {
 	error.value = "";
 	result.value = null;
@@ -70,6 +96,8 @@ async function run() {
 		idempotency_key.value = new_key();
 	} catch (e) {
 		error.value = e.message;
+
+		// Keep the same key after a network error or a run still in progress
 		if (e.status && e.status !== 409) idempotency_key.value = new_key();
 	}
 	running.value = false;
@@ -77,6 +105,7 @@ async function run() {
 	if (is_developer.value) await load_earnings();
 }
 
+// Read one execution with its full prompt and result
 async function show(execution) {
 	try {
 		detail.value = (await api(`/executions/${execution.id}`)).execution;
@@ -85,6 +114,7 @@ async function show(execution) {
 	}
 }
 
+// Load the catalog and history and pick the agent from the URL
 onMounted(async () => {
 	try {
 		agents.value = (await api("/agents")).agents;
@@ -106,6 +136,7 @@ onMounted(async () => {
 		</p>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
+		<!-- Form to run an agent -->
 		<form class="mb-4" @submit.prevent="run">
 			<div class="mb-3">
 				<label class="form-label" for="agent">Agent</label>
@@ -132,6 +163,7 @@ onMounted(async () => {
 			<button class="btn btn-dark" :disabled="running">{{ running ? "Running" : "Run" }}</button>
 		</form>
 
+		<!-- Result of the last run -->
 		<div v-if="result" class="card mb-4">
 			<div class="card-body">
 				<h2 class="h5">Result of {{ result.agent_name }}</h2>
@@ -140,6 +172,7 @@ onMounted(async () => {
 			</div>
 		</div>
 
+		<!-- History of my executions -->
 		<h2 class="h4 mb-3">My executions</h2>
 		<div v-if="history_error" class="alert alert-danger py-2">{{ history_error }}</div>
 		<p v-if="!history.length">You have not run any agent yet.</p>
@@ -173,6 +206,7 @@ onMounted(async () => {
 			</tbody>
 		</table>
 
+		<!-- Detail card of the selected execution -->
 		<div v-if="detail" class="card mb-4">
 			<div class="card-body">
 				<h2 class="h5">Execution {{ detail.id }} of {{ detail.agent_name }}</h2>
@@ -184,6 +218,7 @@ onMounted(async () => {
 			</div>
 		</div>
 
+		<!-- Earnings of the developer agents -->
 		<div v-if="is_developer">
 			<h2 class="h4 mb-3">Earnings of my agents</h2>
 			<p v-if="!earnings.length">Nobody has run your agents yet.</p>

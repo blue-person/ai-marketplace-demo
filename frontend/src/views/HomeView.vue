@@ -2,6 +2,8 @@
 	<div class="col-lg-8">
 		<h1 class="h3">AI Agent Marketplace</h1>
 		<p>A platform where developers publish AI agents and companies run them, paying for each run in USD.</p>
+
+		<!-- Features that a visitor can use after signing in -->
 		<ul>
 			<li>Sign up, verify your email and wait for your account to be approved</li>
 			<li>Browse the approved agents and run them here or with your API key</li>

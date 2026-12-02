@@ -1,16 +1,26 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Executions and the platform balance from the backend
 const executions = ref([]);
 const platform_balance = ref("");
+
+// Error from the last load
 const error = ref("");
+
+// Constants
 const status_classes = { pending: "text-bg-warning", completed: "text-bg-success", failed: "text-bg-danger" };
 
+// Show a date from the backend in the language of the browser
 function format_time(text) {
 	return new Date(text).toLocaleString();
 }
 
+// Load all executions when the page opens
 onMounted(async () => {
 	try {
 		const data = await api("/admin/executions");
@@ -29,6 +39,8 @@ onMounted(async () => {
 		<p>
 			The platform balance is <strong>{{ platform_balance }} USD</strong>
 		</p>
+
+		<!-- All executions with the amount of each party -->
 		<p v-if="!executions.length">There are no executions yet.</p>
 		<table v-else class="table align-middle">
 			<thead>

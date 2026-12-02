@@ -1,19 +1,34 @@
 <script setup>
+// Import libraries
 import { computed, onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 
+// Constants
 const MAX_PROMPT_LENGTH = 2000;
 const UNITS = ["minutes", "hours", "days"];
+
+// Status badge classes
 const status_classes = { active: "text-bg-success", paused: "text-bg-warning", cancelled: "text-bg-secondary" };
+
+// Data loaded from the backend
 const agents = ref([]);
 const schedules = ref([]);
 const limits = ref({});
 const balance = ref("");
+
+// Error messages for the form and the list
 const error = ref("");
 const list_error = ref("");
+
+// Form state while a schedule is saved
 const saving = ref(false);
+
+// Form values for a new schedule
 const form = ref(empty_form());
 
+// Agent chosen in the form
 const selected = computed(() => agents.value.find((agent) => String(agent.id) === String(form.value.agent_id)));
 
 // Return the values that a new form starts with
@@ -35,7 +50,7 @@ function format_time(text) {
 	return new Date(text).toLocaleString();
 }
 
-// Show a number of seconds from the backend with the largest unit that divides it
+// Show seconds from the backend in the largest unit that divides them
 function format_period(seconds) {
 	if (seconds % 86400 === 0) return `${seconds / 86400} day(s)`;
 	if (seconds % 3600 === 0) return `${seconds / 3600} hour(s)`;
@@ -90,7 +105,7 @@ async function create() {
 	await load();
 }
 
-// Ask the backend to pause, resume or cancel a schedule
+// Run a schedule action on the backend then reload the list
 async function change(item, action) {
 	list_error.value = "";
 	try {
@@ -101,6 +116,7 @@ async function change(item, action) {
 	await load();
 }
 
+// Load the agents and the schedules when the page opens
 onMounted(async () => {
 	try {
 		agents.value = (await api("/agents")).agents;
@@ -117,6 +133,8 @@ onMounted(async () => {
 		<p>
 			Your balance is <strong>{{ balance }} USD</strong>
 		</p>
+
+		<!-- Limits of the schedules from the backend -->
 		<p v-if="limits.max_open_schedules" class="text-muted small">
 			You can have {{ limits.max_open_schedules }} schedules that are not cancelled. A recurring schedule runs
 			every {{ limits.min_interval_minutes }} minutes or more and a conditional one waits at least
@@ -125,6 +143,7 @@ onMounted(async () => {
 		</p>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
+		<!-- Form to create a schedule -->
 		<form class="mb-4" @submit.prevent="create">
 			<div class="mb-3">
 				<label class="form-label" for="agent">Agent</label>
@@ -201,6 +220,7 @@ onMounted(async () => {
 			<button class="btn btn-dark" :disabled="saving">{{ saving ? "Saving" : "Schedule" }}</button>
 		</form>
 
+		<!-- Schedules of the current user or the empty message -->
 		<h2 class="h4 mb-3">My schedules</h2>
 		<div v-if="list_error" class="alert alert-danger py-2">{{ list_error }}</div>
 		<p v-if="!schedules.length">You have not scheduled any agent yet.</p>

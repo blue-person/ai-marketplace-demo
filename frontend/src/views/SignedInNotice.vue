@@ -1,7 +1,8 @@
 <script setup>
+// Import modules
 import { session } from "@/session";
 
-// Ending the session is the only way forward, so the page that was asked for opens right after it.
+// End the session so the guest page can open
 async function sign_out() {
 	await session.sign_out();
 }

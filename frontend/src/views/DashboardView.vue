@@ -1,15 +1,22 @@
 <script setup>
+// Import libraries
 import { onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 import { session } from "@/session";
 
+// Account data and the profile form
 const account = ref(null);
 const name = ref("");
+
+// Results of the actions on this page
 const message = ref("");
 const service = ref(null);
 const new_api_key = ref("");
 const error = ref("");
 
+// Load the signed in account when the page opens
 onMounted(async () => {
 	try {
 		account.value = (await api(`/accounts/${session.user.id}`)).account;
@@ -19,6 +26,7 @@ onMounted(async () => {
 	}
 });
 
+// Save the profile name and update the stored session
 async function save_profile() {
 	message.value = "";
 	error.value = "";
@@ -33,6 +41,7 @@ async function save_profile() {
 	}
 }
 
+// Ask for confirmation then create a new API key
 async function regenerate_key() {
 	message.value = "";
 	error.value = "";
@@ -47,6 +56,7 @@ async function regenerate_key() {
 	}
 }
 
+// Ask the backend for the status of the AI service
 async function check_external_api() {
 	error.value = "";
 	service.value = null;
@@ -66,6 +76,8 @@ async function check_external_api() {
 		</p>
 
 		<h2 class="h5 mt-4">Referrals and API key</h2>
+
+		<!-- Referral code and the API key actions -->
 		<p v-if="account && account.referral_code">
 			Your referral code is <code>{{ account.referral_code }}</code>
 		</p>
@@ -81,12 +93,15 @@ async function check_external_api() {
 		</div>
 
 		<h2 class="h5 mt-4">My profile</h2>
+
+		<!-- Form to change the profile name -->
 		<form class="d-flex gap-2 mb-3" @submit.prevent="save_profile">
 			<input v-model="name" class="form-control" />
 			<button class="btn btn-dark">Save</button>
 		</form>
 		<div v-if="message" class="alert alert-success py-2">{{ message }}</div>
 
+		<!-- Check of the AI service status -->
 		<h2 class="h5 mt-4">AI service</h2>
 		<button class="btn btn-outline-dark btn-sm" @click="check_external_api">Check the status</button>
 		<div v-if="error" class="alert alert-danger py-2 mt-3">{{ error }}</div>

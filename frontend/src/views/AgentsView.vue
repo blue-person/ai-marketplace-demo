@@ -1,29 +1,43 @@
 <script setup>
+// Import libraries
 import { computed, onMounted, ref } from "vue";
+
+// Import modules
 import { api } from "@/api";
 import { session } from "@/session";
 
+// Catalog data from the backend and the selected category
 const agents = ref([]);
 const categories = ref([]);
 const category = ref("");
 const error = ref("");
+
+// Agents of the developer and the models for publishing
 const own_agents = ref([]);
 const models = ref([]);
+
+// Feedback from publishing an agent
 const publish_error = ref("");
 const publish_message = ref("");
+
+// Form values empty by default
 const empty_form = { name: "", description: "", price_usd: "", category: "", test_endpoint: "", model: "" };
 const form = ref({ ...empty_form });
 
-// The role only decides what is shown, because the backend refuses the requests of other roles.
+// Roles only choose what is shown and the backend still checks requests
 const is_developer = computed(() => session.user && session.user.role === "developer");
 const can_run = computed(() => session.user && ["developer", "company"].includes(session.user.role));
+
+// Constants
 const status_classes = { pending: "text-bg-warning", approved: "text-bg-success", rejected: "text-bg-danger" };
 
+// Show the label of a category key from the list
 function category_label(key) {
 	const found = categories.value.find((item) => item.key === key);
 	return found ? found.label : key;
 }
 
+// Read the agents of the selected category
 async function load_catalog() {
 	error.value = "";
 	const params = category.value ? `?category=${encodeURIComponent(category.value)}` : "";
@@ -36,11 +50,13 @@ async function load_catalog() {
 	}
 }
 
+// Select a category and reload the catalog
 function pick_category(key) {
 	category.value = key;
 	load_catalog();
 }
 
+// Read the developer agents and the model list
 async function load_own() {
 	try {
 		own_agents.value = (await api("/agents/mine")).agents;
@@ -50,6 +66,7 @@ async function load_own() {
 	}
 }
 
+// Publish the form and refresh the list of own agents
 async function publish() {
 	publish_message.value = "";
 	publish_error.value = "";
@@ -63,6 +80,7 @@ async function publish() {
 	}
 }
 
+// Load the catalog and developer agents when the page opens
 onMounted(async () => {
 	await load_catalog();
 	if (is_developer.value) await load_own();
@@ -74,6 +92,7 @@ onMounted(async () => {
 		<h1 class="h3 mb-3">Agents</h1>
 		<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 
+		<!-- Category filter buttons -->
 		<div class="d-flex flex-wrap gap-2 mb-3">
 			<button
 				class="btn btn-sm"
@@ -93,6 +112,7 @@ onMounted(async () => {
 			</button>
 		</div>
 
+		<!-- Catalog cards or the empty message -->
 		<p v-if="!agents.length && !error">There are no agents in this category yet.</p>
 		<div class="row g-3 mb-5">
 			<div v-for="agent in agents" :key="agent.id" class="col-md-6 col-lg-4">
@@ -118,11 +138,14 @@ onMounted(async () => {
 			</div>
 		</div>
 
+		<!-- Publish form and own agents for developers only -->
 		<div v-if="is_developer">
 			<h2 class="h4 mb-3">Publish an agent</h2>
 			<p class="text-muted">A new agent waits for an administrator to review it.</p>
 			<div v-if="publish_message" class="alert alert-success py-2">{{ publish_message }}</div>
 			<div v-if="publish_error" class="alert alert-danger py-2">{{ publish_error }}</div>
+
+			<!-- Form to publish an agent -->
 			<form class="row g-3 mb-5" @submit.prevent="publish">
 				<div class="col-md-6">
 					<label class="form-label" for="name">Name</label>
@@ -175,6 +198,8 @@ onMounted(async () => {
 			</form>
 
 			<h2 class="h4 mb-3">My agents</h2>
+
+			<!-- Agents of the developer with their review status -->
 			<p v-if="!own_agents.length">You have not published any agent yet.</p>
 			<table v-else class="table align-middle">
 				<thead>
