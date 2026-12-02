@@ -70,7 +70,7 @@ def test_the_public_address(monkeypatch, ca_path):
 
 # The contact for reports has a default inside the case, can be set and must be an email
 def test_the_security_contact(monkeypatch, ca_path):
-	assert load_config()["SECURITY_CONTACT_EMAIL"] == "security@marketplace.test"
+	assert load_config()["SECURITY_CONTACT_EMAIL"] == "support@marketplace.test"
 	monkeypatch.setenv("SECURITY_CONTACT_EMAIL", "Reports@Site.Test")
 	assert load_config()["SECURITY_CONTACT_EMAIL"] == "reports@site.test"
 	monkeypatch.setenv("SECURITY_CONTACT_EMAIL", "not an email")

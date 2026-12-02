@@ -42,7 +42,7 @@ def db_params() -> dict:
 
 # Read the address where people report an attempt that was not theirs, with a default inside the case
 def security_contact(case: dict) -> str:
-	address = os.environ.get("SECURITY_CONTACT_EMAIL", "").strip() or f"security@{case['key']}.test"
+	address = os.environ.get("SECURITY_CONTACT_EMAIL", "").strip() or f"support@{case['key']}.test"
 	try:
 		return normalize_email(address)
 	except InvalidEmailError as error:
