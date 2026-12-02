@@ -143,6 +143,7 @@ services:
       MYSQL_DATABASE: ${MYSQL_DATABASE}
       SMTP_HOST: mailpit
       PUBLIC_URL: ${PUBLIC_URL:-https://localhost:8443}
+      SECURITY_CONTACT_EMAIL: ${SECURITY_CONTACT_EMAIL:-}
       EXTERNAL_API_BASE_URL: ${EXTERNAL_API_BASE_URL:-}
       EXTERNAL_API_KEY: ${EXTERNAL_API_KEY:-}
       TLS_CA_FILE: /certs/ca/ca.pem
