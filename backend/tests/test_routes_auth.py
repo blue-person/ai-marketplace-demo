@@ -418,6 +418,7 @@ def _recovery_client(monkeypatch, account=RESET_ACCOUNT, reset_result="same"):
 	)
 	monkeypatch.setattr(auth, "hash_password", lambda password: f"hash-of-{password}")
 	monkeypatch.setattr(auth.mail, "send_later", lambda *args: calls.append(("mail", args[0], args[1])))
+	monkeypatch.setattr(auth.recovery, "warn_other_admins", lambda found: calls.append(("warn", found["id"])))
 	monkeypatch.setattr(auth.sessions, "end", lambda token: calls.append(("end", token)))
 	return calls, _client()
 
@@ -448,6 +449,23 @@ def test_a_reset_replaces_the_password_and_starts_no_session(monkeypatch):
 	assert ("mail", STORED_EMAIL, "Your password was reset") in calls
 	with client.session_transaction() as stored:
 		assert "sid" not in stored
+
+
+# The other admins are told only after the password was replaced
+def test_a_reset_warns_the_other_admins_after_the_change(monkeypatch):
+	calls, client = _recovery_client(monkeypatch)
+	client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
+	names = [name for name, *_ in calls]
+	assert ("warn", 5) in calls
+	assert names.index("reset") < names.index("warn")
+
+
+# A link that does not reset anything warns nobody
+def test_a_failed_reset_warns_nobody(monkeypatch):
+	calls, client = _recovery_client(monkeypatch, reset_result="none")
+	response = client.post("/api/auth/reset-password", json={"token": "tok", "new_password": NEW_PASSWORD})
+	assert response.status_code == 400
+	assert "warn" not in [name for name, *_ in calls]
 
 
 # Missing or long or unknown links get the same 400 and no password check

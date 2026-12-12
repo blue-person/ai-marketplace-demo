@@ -1,4 +1,5 @@
 # Import libraries
+from datetime import UTC, datetime
 from flask import current_app
 
 # Import modules
@@ -85,6 +86,31 @@ def reset_password(token: str, new_hash: str) -> dict | None:
 		login_throttle.clear_in(tx, account["email"])
 		audit.record(tx, "password_reset", "success", account_id, account_id)
 		return account
+
+
+# Email the other active administrators about the reset
+def _send_admin_warnings(account: dict) -> None:
+	others = query(
+		"SELECT name, email FROM accounts WHERE role = 'admin' AND status = 'active' AND id <> %s ORDER BY id",
+		(account["id"],),
+	)
+	moment = datetime.now(UTC).strftime("%Y-%m-%d at %H:%M UTC")
+	for other in others:
+		mail.send(
+			other["email"],
+			"Administrator password changed",
+			f"Hello {other['name']},\n\n"
+			f"You are receiving this message because the administrator {account['name']} changed their password "
+			f"on {moment}.\n\n"
+			"If this was expected, you can ignore this message. If it was not, contact the team in charge "
+			"and check the audit log for that date and time.",
+		)
+
+
+# Warn the other administrators in a thread when an administrator password was reset
+def warn_other_admins(account: dict) -> None:
+	if account["role"] == "admin":
+		background.run_later(_send_admin_warnings, account)
 
 
 # Reserve one lock notice per hour for a verified account

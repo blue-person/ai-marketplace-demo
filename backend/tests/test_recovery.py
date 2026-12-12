@@ -1,4 +1,5 @@
 # Import libraries
+import re
 from contextlib import contextmanager
 from flask import Flask
 
@@ -219,3 +220,70 @@ def test_a_pending_account_with_a_verified_email_gets_a_link(monkeypatch):
 	with _app().app_context():
 		recovery.request_reset("ana@marketplace.test")
 	assert calls[0] == ("audit", "password_reset_requested")
+
+
+# Accounts of the administrators used by the warning tests
+ADMIN = {"id": 1, "name": "John", "email": "john@marketplace.test", "role": "admin", "status": "active"}
+OTHER_ADMINS = [
+	{"name": "Jane", "email": "jane@marketplace.test"},
+	{"name": "Joe", "email": "joe@marketplace.test"},
+]
+
+
+# Replace the lookup and the email and record both
+def _use_admin_warnings(monkeypatch, others):
+	calls = []
+	monkeypatch.setattr(recovery, "query", lambda sql, params=(), one=False: calls.append((sql, params)) or others)
+	monkeypatch.setattr(recovery.mail, "send", lambda *args: calls.append(("mail", args[0], args[1], args[2])))
+	monkeypatch.setattr(recovery.background, "run_later", lambda function, *args: function(*args))
+	return calls
+
+
+# Every other active administrator gets one warning and the account itself gets none
+def test_the_other_admins_are_warned_of_an_admin_reset(monkeypatch):
+	calls = _use_admin_warnings(monkeypatch, OTHER_ADMINS)
+	recovery.warn_other_admins(ADMIN)
+	sql, params = calls[0]
+	assert "role = 'admin'" in sql and "status = 'active'" in sql and "id <> %s" in sql
+	assert params == (1,)
+	mails = [call for call in calls if call[0] == "mail"]
+	assert [mail[1] for mail in mails] == ["jane@marketplace.test", "joe@marketplace.test"]
+	assert {mail[2] for mail in mails} == {"Administrator password changed"}
+	assert "John" in mails[0][3] and "Jane" in mails[0][3]
+
+
+# The warning gives the date and the time so the audit log can be checked
+def test_the_warning_gives_the_date_and_time(monkeypatch):
+	calls = _use_admin_warnings(monkeypatch, OTHER_ADMINS)
+	recovery.warn_other_admins(ADMIN)
+	body = next(call[3] for call in calls if call[0] == "mail")
+	assert re.search(r"on \d{4}-\d{2}-\d{2} at \d{2}:\d{2} UTC\.", body)
+
+
+# The warning names the administrator and not the email
+def test_the_warning_does_not_show_the_email_of_the_reset_admin(monkeypatch):
+	calls = _use_admin_warnings(monkeypatch, OTHER_ADMINS)
+	recovery.warn_other_admins(ADMIN)
+	assert all("john@marketplace.test" not in call[3] for call in calls if call[0] == "mail")
+
+
+# A reset of any other role warns nobody and does not even look for administrators
+def test_a_reset_of_another_role_warns_nobody(monkeypatch):
+	calls = _use_admin_warnings(monkeypatch, OTHER_ADMINS)
+	recovery.warn_other_admins({**ADMIN, "role": "developer"})
+	assert calls == []
+
+
+# Without another active administrator no email is sent
+def test_without_other_admins_no_email_is_sent(monkeypatch):
+	calls = _use_admin_warnings(monkeypatch, [])
+	recovery.warn_other_admins(ADMIN)
+	assert [call for call in calls if call[0] == "mail"] == []
+
+
+# The warning is handed to the background so the reset answers at once
+def test_warn_other_admins_hands_everything_to_the_background(monkeypatch):
+	seen = []
+	monkeypatch.setattr(recovery.background, "run_later", lambda function, *args: seen.append((function, args)))
+	recovery.warn_other_admins(ADMIN)
+	assert seen == [(recovery._send_admin_warnings, (ADMIN,))]

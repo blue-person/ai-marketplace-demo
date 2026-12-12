@@ -318,6 +318,7 @@ def reset_password():
 		f"Hello {account['name']}. Your password was reset and all your sessions were closed. "
 		"If it was not you, reset it again from the sign in page.",
 	)
+	recovery.warn_other_admins(account)
 	return jsonify(message="Your password was changed. Sign in with the new one.")
 
 
