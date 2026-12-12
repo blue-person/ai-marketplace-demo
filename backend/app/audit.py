@@ -1,6 +1,8 @@
 # Import libraries
+import ipaddress
 import json
 import logging
+from flask import has_request_context, request
 
 # Import modules
 from .db import query, retry_on_deadlock, transaction
@@ -10,6 +12,7 @@ log = logging.getLogger(__name__)
 
 # Constants
 PAGE_SIZE = 50
+MAX_USER_AGENT_LENGTH = 255
 OUTCOMES = ("success", "failure")
 ACTIONS = {
 	"authn_login_success": "authn",
@@ -62,6 +65,20 @@ def _check(action: str, outcome: str) -> None:
 		raise ValueError(f"Unknown audit outcome {outcome}")
 
 
+# Read the address and the browser text of the request that is running
+def _origin() -> tuple[str | None, str | None]:
+	if not has_request_context():
+		return None, None
+
+	# An address that is not valid is dropped so the column never holds free text
+	try:
+		address = str(ipaddress.ip_address(request.remote_addr))
+	except ValueError:
+		address = None
+	agent = request.headers.get("User-Agent", "")[:MAX_USER_AGENT_LENGTH]
+	return address, agent or None
+
+
 # Write the event in the open transaction so a rollback removes it
 def record(
 	tx,
@@ -76,10 +93,12 @@ def record(
 
 	# Values such as Decimal are written as text
 	stored_details = json.dumps(details, default=str) if details else None
+	source_ip, user_agent = _origin()
 	tx.insert(
-		"INSERT INTO audit_events (category, action, outcome, actor_id, target_id, target_label, details) "
-		"VALUES (%s, %s, %s, %s, %s, %s, %s)",
-		(ACTIONS[action], action, outcome, actor_id, target_id, target_label, stored_details),
+		"INSERT INTO audit_events "
+		"(category, action, outcome, actor_id, target_id, target_label, source_ip, user_agent, details) "
+		"VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+		(ACTIONS[action], action, outcome, actor_id, target_id, target_label, source_ip, user_agent, stored_details),
 	)
 
 	# The table is the source of truth and this line helps read logs
@@ -142,7 +161,7 @@ def list_events(
 	rows = query(
 		"SELECT e.id, e.created_at, e.category, e.action, e.outcome, "
 		"e.actor_id, actor.email AS actor_email, actor.role AS actor_role, "
-		"e.target_id, target.email AS target_email, e.target_label, e.details "
+		"e.target_id, target.email AS target_email, e.target_label, e.source_ip, e.user_agent, e.details "
 		"FROM audit_events e "
 		"LEFT JOIN accounts actor ON actor.id = e.actor_id "
 		"LEFT JOIN accounts target ON target.id = e.target_id "

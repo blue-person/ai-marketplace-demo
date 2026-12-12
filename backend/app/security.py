@@ -1,6 +1,7 @@
 # Import libraries
 from functools import wraps
 from flask import abort, g, request, session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 # Import modules
 from . import audit, sessions
@@ -12,6 +13,11 @@ from .rbac import LIST_ACCOUNTS, VIEW_SCHEDULES, AccountTarget, Actor, ScheduleT
 TARGET_COLUMNS = "id, role, status, organization, country"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 AJAX_HEADER = "X-Requested-With"
+
+
+# Trust the address that the one proxy in front added and nothing before it
+def trust_one_proxy(app) -> None:
+	app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1)
 
 
 # Read the account from the database so changes apply at once

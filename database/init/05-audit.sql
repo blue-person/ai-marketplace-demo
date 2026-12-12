@@ -12,6 +12,10 @@ CREATE TABLE audit_events (
     target_id     BIGINT UNSIGNED NULL,
     -- The email that was typed when the account does not exist
     target_label  VARCHAR(254)    NULL,
+    -- Address of the client as the web server saw it and empty outside a request
+    source_ip     VARCHAR(45)     NULL,
+    -- Text that the browser sent cut to 255 characters
+    user_agent    VARCHAR(255)    NULL,
     -- Old and new values with no passwords or API keys
     details       JSON            NULL,
     CONSTRAINT fk_audit_actor FOREIGN KEY (actor_id) REFERENCES accounts (id),

@@ -1,6 +1,6 @@
 # Import libraries
 import pytest
-from flask import Flask
+from flask import Flask, request
 
 # Import modules
 from app import security
@@ -132,3 +132,35 @@ def test_a_request_without_key_and_session_is_refused(monkeypatch):
 	client, _failures = _client(monkeypatch, session_user=None)
 	assert client.get("/run").status_code == 401
 	assert client.post("/run", headers=JSON_HEADERS, data="{}").status_code == 401
+
+
+# App that answers with the address that the application sees for the client
+def _address_app():
+	app = Flask("test")
+	security.trust_one_proxy(app)
+	app.add_url_rule("/address", "address", lambda: request.remote_addr or "none")
+	return app
+
+
+# Ask for the address with the given header from the given connection
+def _address(forwarded=None, connection="172.18.0.7"):
+	headers = {"X-Forwarded-For": forwarded} if forwarded else {}
+	response = (
+		_address_app().test_client().get("/address", headers=headers, environ_overrides={"REMOTE_ADDR": connection})
+	)
+	return response.get_data(as_text=True)
+
+
+# The address that the proxy added is the one that counts
+def test_the_address_added_by_the_proxy_is_used():
+	assert _address("203.0.113.9") == "203.0.113.9"
+
+
+# An address that the client wrote before the proxy is ignored
+def test_an_address_written_by_the_client_is_ignored():
+	assert _address("6.6.6.6, 203.0.113.9") == "203.0.113.9"
+
+
+# Without the header the address of the connection stays
+def test_without_the_header_the_connection_address_stays():
+	assert _address() == "172.18.0.7"

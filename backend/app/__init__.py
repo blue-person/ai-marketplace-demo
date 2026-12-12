@@ -26,6 +26,9 @@ def create_app() -> Flask:
 	app = Flask(__name__)
 	app.config.update(load_config())
 
+	# Read the client address from the proxy and not from the request
+	security.trust_one_proxy(app)
+
 	# Check every request against CSRF by default
 	app.before_request(security.reject_forged_request)
 

@@ -4,6 +4,7 @@ import re
 from decimal import Decimal
 from pathlib import Path
 import pytest
+from flask import Flask
 from mysql.connector import errors
 
 # Import modules
@@ -135,3 +136,72 @@ def test_the_agent_events_are_stored_in_the_agent_category(action):
 	audit.record(tx, action, "success", 3, 3, details={"agent_id": 7})
 	_sql, params = tx.inserts[0]
 	assert params[:3] == ("agent", action, "success")
+
+
+# Write an event inside a request that comes from the given address and browser
+def _record_in_request(address="10.0.0.5", agent="Test Browser/1.0", **extra):
+	tx = FakeTransaction()
+	headers = {"User-Agent": agent} if agent is not None else {}
+	with Flask("test").test_request_context(headers=headers, environ_base={"REMOTE_ADDR": address}, **extra):
+		audit.record(tx, "authn_logout", "success", 1)
+	return tx.inserts[0][1]
+
+
+# The address and the browser text of the request are stored before the details
+def test_record_stores_the_origin_of_the_request():
+	params = _record_in_request()
+	assert params[6:8] == ("10.0.0.5", "Test Browser/1.0")
+
+
+# An IPv6 address is stored in its normal text form
+def test_record_stores_an_ipv6_address():
+	assert _record_in_request(address="2001:db8::1")[6] == "2001:db8::1"
+
+
+# Outside a request there is no origin to store
+def test_record_outside_a_request_stores_no_origin():
+	tx = FakeTransaction()
+	audit.record(tx, "authn_logout", "success", 1)
+	assert tx.inserts[0][1][6:8] == (None, None)
+
+
+# A value that is not an address is dropped and not stored as text
+@pytest.mark.parametrize("address", ["not an address", "", "999.1.1.1", "1.1.1.1, 2.2.2.2"])
+def test_record_drops_an_address_that_is_not_valid(address):
+	assert _record_in_request(address=address)[6] is None
+
+
+# A long browser text is cut to the size of the column
+def test_record_cuts_a_long_user_agent():
+	stored = _record_in_request(agent="A" * 1000)[7]
+	assert stored == "A" * audit.MAX_USER_AGENT_LENGTH
+
+
+# A request without the browser text stores NULL and not an empty text
+def test_record_stores_no_user_agent_as_null():
+	assert _record_in_request(agent=None)[7] is None
+
+
+# The statement names the two columns in the same order as the values
+def test_the_insert_lists_the_origin_columns_in_order():
+	tx = FakeTransaction()
+	audit.record(tx, "authn_logout", "success", 1)
+	sql, params = tx.inserts[0]
+	assert "target_label, source_ip, user_agent, details" in sql
+	assert sql.count("%s") == len(params) == 9
+
+
+# The list of events returns the origin columns
+def test_list_events_selects_the_origin(monkeypatch):
+	calls = []
+	monkeypatch.setattr(audit, "query", lambda sql, params=(), one=False: calls.append((sql, params)) or [])
+	audit.list_events()
+	assert "e.source_ip, e.user_agent" in calls[0][0]
+
+
+# The table has the two columns with room for an IPv6 address and the cut text
+def test_the_table_has_the_origin_columns():
+	text = SCHEMA.read_text()
+	assert re.search(r"source_ip\s+VARCHAR\(45\)\s+NULL", text)
+	assert re.search(r"user_agent\s+VARCHAR\(255\)\s+NULL", text)
+	assert audit.MAX_USER_AGENT_LENGTH == 255

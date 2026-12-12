@@ -36,7 +36,7 @@ Balances and ledger amounts are `DECIMAL(12,4)`, while prices and costs are `DEC
 
 ### An audit log in the same transaction and a database user with limited rights
 
-The table `audit_events` is the audit trail. It records who did what, when and on which account, with the old and the new values. An action writes its event in the same transaction, so both are saved or both are undone. Refusals, sign ins and invalid keys have no action to share a transaction with, so they are written in a short transaction of their own, and a failure there is logged without stopping the request. The details hold names, ids, amounts and reasons, and never passwords, hashes, tokens or whole keys. The address of the client is not stored, because nginx would be the only source of it and trusting a forwarded header adds its own risks.
+The table `audit_events` is the audit trail. It records who did what, when and on which account, with the old and the new values. An action writes its event in the same transaction, so both are saved or both are undone. Refusals, sign ins and invalid keys have no action to share a transaction with, so they are written in a short transaction of their own, and a failure there is logged without stopping the request. The details hold names, ids, amounts and reasons, and never passwords, hashes, tokens or whole keys. Each event also keeps the address of the client and the text of its browser, as the next entry explains.
 
 The backend connects to MySQL as the user `app`, created by `database/init/99-app-user.sh` with grants table by table. That user cannot update or delete rows of `audit_events`, `ledger_entries` or `transfers`, so the application cannot rewrite its own history. This is the principle of least privilege.
 
@@ -44,7 +44,16 @@ The backend connects to MySQL as the user `app`, created by `database/init/99-ap
 
 **Sources.** OWASP [Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) and [Logging Vocabulary Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html), and the MySQL page on [GRANT](https://dev.mysql.com/doc/refman/8.4/en/grant.html).
 
+### The client address comes from nginx and one trusted proxy
+
+Each audit event stores the address of the client and the text that its browser sent, cut to 255 characters, so an event can be traced to where it came from. Only nginx knows the address of the connection, so it replaces the header X-Forwarded-For with that address and does not add to what the client wrote. The backend trusts exactly one proxy through the Werkzeug middleware ProxyFix with `x_for=1`, and the tests check that a value written by the client before the proxy is ignored. The stored value is the address that nginx sees, so it identifies the visitor when the connection reaches nginx directly or through a proxy that nginx is set up to trust. Events written by the robots and by background tasks keep the address of their own container or none, because no browser takes part. An address is personal data, so only administrators read it, in the audit tab.
+
+**Rejected.** Reading the first value of X-Forwarded-For, which the client can write. Trusting every proxy of the chain, which Werkzeug describes as a security issue when the number is wrong. Storing nothing about the origin, which leaves an event without a source.
+
+**Sources.** The Flask page on [deploying behind a proxy](https://flask.palletsprojects.com/en/stable/deploying/proxy_fix/) and the Werkzeug page on the [ProxyFix middleware](https://werkzeug.palletsprojects.com/en/stable/middleware/proxy_fix/).
+
 ## Passwords and sign in
+
 
 ### Argon2id with the minimum settings of OWASP
 

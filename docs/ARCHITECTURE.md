@@ -106,7 +106,7 @@ The tables are created by the numbered files in `database/init`, which run only 
 | `agents` | The catalog, with status `pending`, `approved` or `rejected` |
 | `executions` | Each run of an agent with its idempotency key, prompt, answer, cost and shares |
 | `scheduled_executions` | Each schedule with its kind, interval or threshold, status and next launch |
-| `audit_events` | Who did what, when and on which account, only appended to |
+| `audit_events` | Who did what, when, on which account and from which address, only appended to |
 | `login_throttle` | Failed sign in count and lock of each email, also for emails without an account |
 | `sessions` | The hash of the token of each session with its last use |
 | `email_tokens` | The hash of each link sent by email, with its purpose and expiry |

@@ -1,6 +1,7 @@
 # Import libraries
 import re
 import pytest
+from flask import request
 
 # Import modules
 from app import create_app, external_api, routes_admin, routes_executions, routes_general, security
@@ -313,3 +314,11 @@ def test_an_unexpected_error_forbids_caching(app, monkeypatch):
 # The directory needs a session
 def test_the_directory_needs_a_session(app):
 	assert app.test_client().get("/api/directory?q=a").status_code == 401
+
+
+# The real application reads the client address from the proxy and not from the client
+def test_the_application_trusts_only_the_address_added_by_the_proxy(app):
+	app.add_url_rule("/address", "address", lambda: request.remote_addr)
+	headers = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9"}
+	response = app.test_client().get("/address", headers=headers, environ_overrides={"REMOTE_ADDR": "172.18.0.7"})
+	assert response.get_data(as_text=True) == "203.0.113.9"

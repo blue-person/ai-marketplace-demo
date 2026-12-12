@@ -225,6 +225,7 @@ onMounted(load);
 						<th>Result</th>
 						<th>By</th>
 						<th>On</th>
+						<th>Origin</th>
 						<th>Details</th>
 					</tr>
 				</thead>
@@ -242,6 +243,7 @@ onMounted(load);
 						</td>
 						<td>{{ event.actor_email || "Anonymous" }}</td>
 						<td>{{ event.target_email || event.target_label }}</td>
+						<td class="small text-nowrap" :title="event.user_agent || ''">{{ event.source_ip || "" }}</td>
 						<td class="small text-break">{{ event.details ? JSON.stringify(event.details) : "" }}</td>
 					</tr>
 				</tbody>
