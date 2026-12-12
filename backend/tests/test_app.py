@@ -322,3 +322,10 @@ def test_the_application_trusts_only_the_address_added_by_the_proxy(app):
 	headers = {"X-Forwarded-For": "6.6.6.6, 203.0.113.9"}
 	response = app.test_client().get("/address", headers=headers, environ_overrides={"REMOTE_ADDR": "172.18.0.7"})
 	assert response.get_data(as_text=True) == "203.0.113.9"
+
+
+# The public settings carry what the privacy notice shows
+def test_the_public_settings_carry_the_privacy_notice_data(app):
+	data = app.test_client().get("/api/config").get_json()
+	assert data["privacy_notice_version"] == "2026-12-12"
+	assert data["privacy_contact"] == app.config["SECURITY_CONTACT_EMAIL"]

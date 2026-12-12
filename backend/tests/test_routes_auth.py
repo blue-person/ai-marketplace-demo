@@ -1,4 +1,5 @@
 # Import libraries
+from contextlib import contextmanager
 import pytest
 from flask import Flask
 
@@ -7,6 +8,7 @@ from app import routes_auth as auth
 from app import security
 from app.login_throttle import Reservation
 from app.rbac import Actor
+from app.registration import PRIVACY_NOTICE_VERSION
 from app.routes_auth import bp
 
 
@@ -36,6 +38,7 @@ def _register(**changes):
 		"email": "test.person@marketplace.test",
 		"password": "Violin7Harbor!Quartz42",
 		"role": "company",
+		"accepted_terms": True,
 	}
 	return client.post("/api/auth/register", json={**body, **changes})
 
@@ -620,3 +623,51 @@ def test_a_sign_in_closes_the_session_of_before(monkeypatch):
 	assert ("end", "session-of-before") in calls
 	with client.session_transaction() as stored:
 		assert stored["sid"] == "tok"
+
+
+# Only a clear yes to the notice creates an account
+@pytest.mark.parametrize("answer", [False, None, "true", 1, "yes", [], {}])
+def test_the_register_route_needs_a_clear_acceptance_of_the_notice(monkeypatch, answer):
+	calls = _fake_signup(monkeypatch, duplicate=False)
+	response = _register(accepted_terms=answer)
+	assert response.status_code == 400
+	assert "privacy notice" in response.get_data(as_text=True)
+	assert calls["links"] == []
+
+
+# A request without the field is refused as well
+def test_the_register_route_refuses_a_request_without_the_field(monkeypatch):
+	calls = _fake_signup(monkeypatch, duplicate=False)
+	client = _client()
+	client.application.config["CASE"] = {"roles": {"company": {"public_registration": True, "requires_approval": True}}}
+	body = {"name": "Test Person", "email": "test.person@marketplace.test", "password": "Violin7Harbor!Quartz42"}
+	response = client.post("/api/auth/register", json={**body, "role": "company"})
+	assert response.status_code == 400
+	assert calls["links"] == []
+
+
+# The acceptance is saved with the version of the notice in the same transaction as the account
+def test_the_account_and_the_acceptance_are_written_in_one_transaction(monkeypatch):
+	calls = []
+
+	# Transaction that gives the id of the new account
+	class Tx:
+		def insert(self, sql, params=()):
+			calls.append(("insert", sql.split()[2]))
+			return 9
+
+	@contextmanager
+	def fake_transaction():
+		calls.append(("begin",))
+		yield Tx()
+		calls.append(("commit",))
+
+	monkeypatch.setattr(auth, "transaction", fake_transaction)
+	monkeypatch.setattr(
+		auth.audit, "record", lambda tx, *args, **kwargs: calls.append(("audit", args[0], args[2:4], kwargs))
+	)
+	monkeypatch.setattr(auth.email_tokens, "issue", lambda tx, account_id, purpose: calls.append(("token",)) or "tok")
+	values = ("Test", "t@marketplace.test", "hash", "company", "pending", None, None, None)
+	assert auth._create_account(values, {"role": "company"}) == "tok"
+	assert ("audit", "privacy_accepted", (9, 9), {"details": {"version": PRIVACY_NOTICE_VERSION}}) in calls
+	assert calls[0] == ("begin",) and calls[-1] == ("commit",)

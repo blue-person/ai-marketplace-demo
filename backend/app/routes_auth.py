@@ -19,6 +19,7 @@ from .passwords import (
 from .rbac import CHANGE_PASSWORD, SIGN_IN, Actor, can, require
 from .registration import (
 	MAX_NAME_LENGTH,
+	PRIVACY_NOTICE_VERSION,
 	find_referrer_id,
 	is_valid_organization,
 	notify_existing_owner,
@@ -37,6 +38,7 @@ MAX_EMAIL_LENGTH = 254
 MAX_TOKEN_LENGTH = 100
 INVALID_LINK = "This link is not valid anymore."
 SIGN_UP_TITLE = "Check your email"
+NOTICE_REQUIRED = "Accept the privacy notice to create an account."
 SIGN_UP_MESSAGE = "We sent you an email with the next step. If you do not see it, look in your spam folder."
 
 
@@ -50,6 +52,11 @@ def _create_account(values: tuple, details: dict) -> str:
 			values,
 		)
 		audit.record(tx, "user_created", "success", None, account_id, details=details)
+
+		# Keep the proof that the person accepted the notice and which version
+		audit.record(
+			tx, "privacy_accepted", "success", account_id, account_id, details={"version": PRIVACY_NOTICE_VERSION}
+		)
 		return email_tokens.issue(tx, account_id, verification.PURPOSE)
 
 
@@ -144,6 +151,10 @@ def register():
 	# Only the roles that the case opens to the public can be requested
 	if not roles.get(role, {}).get("public_registration"):
 		abort(400, description="Choose a valid account type.")
+
+	# Only a clear yes counts and the page is not trusted to ask for it
+	if data.get("accepted_terms") is not True:
+		abort(400, description=NOTICE_REQUIRED)
 	if not name or len(name) > MAX_NAME_LENGTH:
 		abort(400, description=f"Enter a name of up to {MAX_NAME_LENGTH} characters.")
 	try:

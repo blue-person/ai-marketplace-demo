@@ -13,7 +13,16 @@ const countries = ref([]);
 const password_rules = ref("");
 
 // Form values for the sign up
-const form = ref({ name: "", email: "", password: "", role: "", organization: "", country: "", referral_code: "" });
+const form = ref({
+	name: "",
+	email: "",
+	password: "",
+	role: "",
+	organization: "",
+	country: "",
+	referral_code: "",
+	accepted_terms: false,
+});
 
 // Result and error of the sign up
 const result = ref(null);
@@ -99,6 +108,21 @@ async function register() {
 			<div class="mb-3">
 				<label class="form-label" for="referral_code">Referral code (optional)</label>
 				<input id="referral_code" v-model="form.referral_code" class="form-control" autocomplete="off" />
+			</div>
+
+			<!-- The backend refuses the sign up without this answer -->
+			<div class="form-check mb-3">
+				<input
+					id="accepted_terms"
+					v-model="form.accepted_terms"
+					type="checkbox"
+					class="form-check-input"
+					required
+				/>
+				<label class="form-check-label" for="accepted_terms">
+					I have read and accept the
+					<RouterLink :to="{ name: 'privacy' }" target="_blank">privacy notice</RouterLink>
+				</label>
 			</div>
 			<div v-if="error" class="alert alert-danger py-2">{{ error }}</div>
 			<button class="btn btn-dark">Sign up</button>

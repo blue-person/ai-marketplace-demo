@@ -183,6 +183,14 @@ The bonus is 5.00 USD with a limit of five per referrer. A unique key on the ref
 
 **Rejected.** Retrying the approval after a collision, because the same error comes from other unique keys and a blind retry could hide a real conflict.
 
+### A privacy notice that must be accepted to sign up
+
+The data of the accounts is personal data under Colombian Law 1581 of 2012, and the Superintendence of Industry and Commerce also treats an IP address as personal data when it can be linked to a person. The law asks for a prior and informed authorization that can be consulted later (article 9) and for telling the person what the data is used for, which rights exist and who is responsible (article 12). For this reason the sign up form has an unchecked box that links to the notice at `/privacy`, and the backend refuses the request unless `accepted_terms` is exactly `true`, so the form is only a help. The acceptance is written as a `privacy_accepted` event with the version of the notice, in the same transaction as the account, and that event is the proof that can be consulted later. The notice is written by hand because a generic text would not match what this application keeps.
+
+**Rejected.** A generated notice, a box checked by default and a check only in the frontend.
+
+**Sources.** Law 1581 of 2012, articles 1 to 26, read in a copy of SUIN-Juriscol, and Concept 277885 of 2015 of the Superintendence of Industry and Commerce, read in a mirror. Decree 1377 of 2013 was not read because the page answered with an access error. This text is not legal advice. The deletion of data after a retention period, the national database registry and the transfer of data to other countries are not implemented.
+
 ## Permissions
 
 ### One permission policy with Cadurso

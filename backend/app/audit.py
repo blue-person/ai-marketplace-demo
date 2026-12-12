@@ -23,6 +23,7 @@ ACTIONS = {
 	"authn_account_unlocked": "authn",
 	"authz_fail": "authz",
 	"user_created": "registration",
+	"privacy_accepted": "registration",
 	"registration_duplicate": "registration",
 	"pending_notice_sent": "registration",
 	"registration_approved": "registration",

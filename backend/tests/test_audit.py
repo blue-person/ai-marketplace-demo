@@ -138,6 +138,15 @@ def test_the_agent_events_are_stored_in_the_agent_category(action):
 	assert params[:3] == ("agent", action, "success")
 
 
+# The acceptance of the privacy notice is stored with its version in the registration category
+def test_the_privacy_acceptance_is_stored_in_the_registration_category():
+	tx = FakeTransaction()
+	audit.record(tx, "privacy_accepted", "success", 4, 4, details={"version": "2026-12-12"})
+	_sql, params = tx.inserts[0]
+	assert params[:3] == ("registration", "privacy_accepted", "success")
+	assert json.loads(params[-1]) == {"version": "2026-12-12"}
+
+
 # Write an event inside a request that comes from the given address and browser
 def _record_in_request(address="10.0.0.5", agent="Test Browser/1.0", **extra):
 	tx = FakeTransaction()

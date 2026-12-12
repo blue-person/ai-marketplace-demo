@@ -14,5 +14,6 @@
 			<RouterLink :to="{ name: 'login' }">Sign in</RouterLink> or
 			<RouterLink :to="{ name: 'register' }">create an account</RouterLink>.
 		</p>
+		<p class="small"><RouterLink :to="{ name: 'privacy' }">Privacy notice</RouterLink></p>
 	</div>
 </template>

@@ -6,6 +6,7 @@ import { session } from "@/session";
 import HomeView from "@/views/HomeView.vue";
 import LoginView from "@/views/LoginView.vue";
 import RegisterView from "@/views/RegisterView.vue";
+import PrivacyView from "@/views/PrivacyView.vue";
 import VerifyEmailView from "@/views/VerifyEmailView.vue";
 import PasswordView from "@/views/PasswordView.vue";
 import ForgotPasswordView from "@/views/ForgotPasswordView.vue";
@@ -25,6 +26,7 @@ const router = createRouter({
 		{ path: "/", name: "home", component: HomeView },
 		{ path: "/login", name: "login", component: LoginView, meta: { guest_only: true } },
 		{ path: "/register", name: "register", component: RegisterView, meta: { guest_only: true } },
+		{ path: "/privacy", name: "privacy", component: PrivacyView },
 		{
 			path: "/forgot-password",
 			name: "forgot_password",

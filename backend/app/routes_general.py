@@ -8,7 +8,7 @@ from .countries import country_choices
 from .db import query, retry_on_deadlock, transaction
 from .passwords import PASSWORD_RULES
 from .rbac import MANAGE_API_KEY, RENAME_ACCOUNT, VIEW_ACCOUNT
-from .registration import MAX_NAME_LENGTH, regenerate_api_key
+from .registration import MAX_NAME_LENGTH, PRIVACY_NOTICE_VERSION, regenerate_api_key
 from .security import authorized_target, current_actor, current_user, login_required, read_json_object
 
 # Log singleton
@@ -47,6 +47,8 @@ def public_config():
 		registration_roles=registration_roles,
 		countries=country_choices(),
 		password_rules=PASSWORD_RULES,
+		privacy_notice_version=PRIVACY_NOTICE_VERSION,
+		privacy_contact=current_app.config["SECURITY_CONTACT_EMAIL"],
 	)
 
 
