@@ -22,6 +22,7 @@ PUBLIC_ACCOUNT_COLUMNS = "id, name, email, role, status, organization, country, 
 OWNER_ACCOUNT_COLUMNS = PUBLIC_ACCOUNT_COLUMNS + ", referral_code"
 AVAILABLE_MESSAGE = "The AI service is available."
 UNAVAILABLE_MESSAGE = "The AI service is not available."
+STATUS_TIMEOUT_SECONDS = 3
 
 
 # Check that the database is reachable
@@ -127,11 +128,12 @@ def _external_api_problem() -> str | None:
 			response = external_api.get(
 				external_api.url("dataPoints"),
 				params={"schema": "heart-rate", "user": current_user()["id"], "days": 1},
+				timeout=STATUS_TIMEOUT_SECONDS,
 			)
 			return None if response.ok else f"HTTP {response.status_code}"
 
 		# Asking for the list of models generates no text
-		external_api.list_models()
+		external_api.list_models(timeout=STATUS_TIMEOUT_SECONDS)
 	except external_api.ExternalApiError as error:
 		return str(error)
 	return None

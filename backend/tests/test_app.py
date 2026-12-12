@@ -50,13 +50,19 @@ class FakeResponse:
 		return self._body
 
 
+# Options that the last status check sent to the external API
+options_sent = {}
+
+
 # Read the status as a signed in user and record the addresses
 def _status(app, monkeypatch, response, query=None):
 	asked = []
+	options_sent.clear()
 
 	# Record the address and raise or return the fake answer
 	def answer(address, *arguments, **options):
 		asked.append(address)
+		options_sent.update(options)
 		if isinstance(response, Exception):
 			raise response
 		return response
@@ -84,6 +90,14 @@ def test_a_failure_gives_a_generic_message(app, monkeypatch, failure):
 	response, _ = _status(app, monkeypatch, failure)
 	assert response.status_code == 200
 	assert response.get_json() == {"available": False, "message": "The AI service is not available."}
+
+
+# The status check waits only a few seconds for the external API
+@pytest.mark.parametrize("case_key", ["marketplace", "healthsync"])
+def test_the_status_waits_only_three_seconds(app, monkeypatch, case_key):
+	app.config["CASE"] = {**app.config["CASE"], "key": case_key}
+	_status(app, monkeypatch, FakeResponse(body={"data": []}))
+	assert options_sent["timeout"] == 3
 
 
 # An address sent by the user never decides where the backend connects

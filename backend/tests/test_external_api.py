@@ -22,7 +22,7 @@ class FakeResponse:
 
 # Answer the next request of the module with the given response
 def _answer(monkeypatch, response):
-	monkeypatch.setattr(external_api, "get", lambda address, params=None: response)
+	monkeypatch.setattr(external_api, "get", lambda address, params=None, **options: response)
 	monkeypatch.setattr(external_api, "url", lambda path: f"https://api.test/{path}")
 
 
@@ -58,7 +58,7 @@ def test_list_models_refuses_a_body_that_is_not_json(monkeypatch):
 def test_list_models_asks_for_the_models_path(monkeypatch):
 	asked = []
 	monkeypatch.setattr(external_api, "url", lambda path: asked.append(path) or f"https://api.test/{path}")
-	monkeypatch.setattr(external_api, "get", lambda address, params=None: FakeResponse(body={"data": []}))
+	monkeypatch.setattr(external_api, "get", lambda address, params=None, **options: FakeResponse(body={"data": []}))
 	with Flask("test").app_context():
 		external_api.list_models()
 	assert asked == ["models"]
@@ -143,3 +143,28 @@ def test_a_request_without_tls_is_not_sent(monkeypatch, method, arguments):
 	with _app().app_context(), pytest.raises(external_api.ExternalApiError):
 		getattr(external_api, method)("http://api.test/models", *arguments)
 	assert sent == []
+
+
+# A request waits fifteen seconds unless the caller asks for less
+@pytest.mark.parametrize("options, expected", [({}, 15), ({"timeout": 3}, 3)])
+def test_a_request_waits_for_the_time_it_is_given(monkeypatch, options, expected):
+	sent = {}
+	monkeypatch.setattr(external_api.requests, "get", lambda address, **kwargs: sent.update(kwargs))
+	with _app().app_context():
+		external_api.get("https://api.test/models", **options)
+	assert sent["timeout"] == expected
+
+
+# The list of models passes the time limit to the request
+def test_list_models_passes_the_time_limit(monkeypatch):
+	received = {}
+
+	# Keep the options of the request and answer with an empty list
+	def answer(address, params=None, **options):
+		received.update(options)
+		return FakeResponse(body={"data": []})
+
+	monkeypatch.setattr(external_api, "url", lambda path: f"https://api.test/{path}")
+	monkeypatch.setattr(external_api, "get", answer)
+	external_api.list_models(timeout=3)
+	assert received["timeout"] == 3

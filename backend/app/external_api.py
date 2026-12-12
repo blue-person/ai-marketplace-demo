@@ -3,6 +3,9 @@ from urllib.parse import urlsplit
 import requests
 from flask import current_app
 
+# Constants
+DEFAULT_TIMEOUT_SECONDS = 15
+
 
 # Raised when a request to the external API fails at the network level
 class ExternalApiError(RuntimeError):
@@ -30,11 +33,11 @@ def _require_https(address: str):
 
 
 # Send a GET request and turn network errors into ExternalApiError
-def get(address: str, params: dict | None = None) -> requests.Response:
+def get(address: str, params: dict | None = None, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> requests.Response:
 	_require_https(address)
 	verify = current_app.config["EXTERNAL_API_VERIFY"]
 	try:
-		return requests.get(address, params=params, headers=_headers(), timeout=15, verify=verify)
+		return requests.get(address, params=params, headers=_headers(), timeout=timeout, verify=verify)
 	except requests.RequestException as error:
 		raise ExternalApiError(str(error)) from error
 
@@ -50,8 +53,8 @@ def post(address: str, body: dict) -> requests.Response:
 
 
 # Return the ids of the models offered by the external API
-def list_models() -> list[str]:
-	response = get(url("models"))
+def list_models(timeout: int = DEFAULT_TIMEOUT_SECONDS) -> list[str]:
+	response = get(url("models"), timeout=timeout)
 	if not response.ok:
 		raise ExternalApiError(f"HTTP {response.status_code}")
 	try:
