@@ -40,7 +40,7 @@ Todas usan la contraseña `SEED_PASSWORD` del `.env`, salvo los dos administrado
 | developer (pendiente) | pending.incomplete@marketplace.test | Sin perfil. Espera a un administrador. |
 | company (pendiente) | pending.unverified@marketplace.test | Perfil completo y correo sin verificar. Nadie puede aprobarla hasta que se abra el enlace del correo. |
 
-Las API keys de las cuentas activas se imprimen una vez con `docker compose logs seed`.
+Cada cuenta activa puede crear su API key desde el panel de la aplicación.
 
 La semilla también crea estos datos.
 

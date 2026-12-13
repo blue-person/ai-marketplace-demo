@@ -175,3 +175,22 @@ def test_the_seed_checks_the_administrators_before_it_connects(monkeypatch):
 	with pytest.raises(SystemExit) as stop:
 		seed.main()
 	assert "JOHN_ADMIN_PASSWORD" in str(stop.value)
+
+
+# Cursor double that keeps the statements and parameters it receives
+class FakeCursor:
+	def __init__(self):
+		self.calls = []
+
+	def execute(self, sql, params=()):
+		self.calls.append((sql, params))
+
+
+# The seed stores only the hash of an API key and prints nothing
+def test_the_seed_does_not_print_or_store_the_api_key(capsys, monkeypatch):
+	monkeypatch.setattr(seed, "new_api_key", lambda: seed.describe_api_key("secret-key-value-1234567890"))
+	cursor = FakeCursor()
+	seed.add_access(cursor, 7)
+	assert capsys.readouterr().out == ""
+	assert "secret-key-value-1234567890" not in str(cursor.calls)
+	assert len(cursor.calls) == 2

@@ -43,7 +43,7 @@ curl --cacert ca.pem https://localhost:8443/api/health
 | Developer | `dev1@marketplace.test`, `dev2@marketplace.test` | `SEED_PASSWORD` |
 | Company | `company1@marketplace.test`, `company2@marketplace.test` | `SEED_PASSWORD` |
 
-Developers and companies start with 100.00 USD. The seed also creates example agents, executions, schedules and three pending registrations, which `ENTREGA.md` lists. The API key of each active account is printed once by `docker compose logs seed`.
+Developers and companies start with 100.00 USD. The seed also creates example agents, executions, schedules and three pending registrations, which `ENTREGA.md` lists. Each active account can create its API key from the dashboard.
 
 ## Trying the API
 

@@ -45,15 +45,14 @@ def find_account_id(cursor, email: str) -> int | None:
 	return row[0] if row else None
 
 
-# Give the account its referral code and API key and print the key once
-def add_access(cursor, account_id: int, email: str) -> None:
+# Give the account its referral code and an API key stored only as a hash
+def add_access(cursor, account_id: int) -> None:
 	cursor.execute("UPDATE accounts SET referral_code = %s WHERE id = %s", (secrets.token_urlsafe(8), account_id))
 	api_key = new_api_key()
 	cursor.execute(
 		"INSERT INTO api_keys (account_id, key_hash, key_prefix) VALUES (%s, %s, %s)",
 		(account_id, api_key.key_hash, api_key.prefix),
 	)
-	print(f"[seed] API key of {email}: {api_key.key}", flush=True)
 
 
 # Read a robot key from the environment and refuse a short one
@@ -117,7 +116,7 @@ def create_account(cursor, account: dict, password: str, status: str) -> bool:
 	# Only active accounts that are not admins or robots get credit
 	if status == "active" and account["role"] not in ("admin", "bot", "dispatcher", "system"):
 		add_seed_credit(cursor, account_id)
-		add_access(cursor, account_id, email)
+		add_access(cursor, account_id)
 	return True
 
 
