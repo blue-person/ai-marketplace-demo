@@ -379,6 +379,7 @@ def change_password():
 		f"Hello {user['name']}. Your password was changed and all your sessions were closed. "
 		"If it was not you, reset it right away from the sign in page.",
 	)
+	recovery.warn_other_admins(user)
 	return jsonify(message="Password changed. Your other sessions were signed out.")
 
 

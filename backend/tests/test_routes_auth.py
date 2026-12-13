@@ -326,6 +326,14 @@ def test_a_good_change_replaces_the_hash_and_the_session(monkeypatch):
 		assert stored["sid"] == "new-token"
 
 
+# A change from inside an admin account also warns the other admins
+def test_a_good_change_warns_the_other_admins(monkeypatch):
+	calls, client = _change_client(monkeypatch, user={**USER, "role": "admin"})
+	monkeypatch.setattr(auth.recovery, "warn_other_admins", lambda found: calls.append(("warn_admins", found["id"])))
+	assert _change(client).status_code == 200
+	assert ("warn_admins", USER["id"]) in calls
+
+
 # The attempt is counted before the current password is checked
 def test_the_attempt_is_counted_before_the_current_password_is_checked(monkeypatch):
 	calls, client = _change_client(monkeypatch)
