@@ -108,7 +108,7 @@ def new_password() -> str:
 # Twenty simultaneous sign ups with the same email must create one account
 def check_duplicate_registration() -> bool:
 	email = f"race{int(time.time())}@{DOMAIN}"
-	body = {"name": "Race", "email": email, "password": new_password(), "role": "developer"}
+	body = {"name": "Race", "email": email, "password": new_password(), "role": "developer", "accepted_terms": True}
 	codes = fire([lambda: requests.post(f"{BASE_URL}/auth/register", json=body, headers=SCRIPT_HEADERS)] * 20)
 	rows = sql(f"SELECT COUNT(*) FROM accounts WHERE email = '{email}'")
 	return report("duplicate registration", codes == {201: 20} and rows == "1", f"{codes}, rows {rows}")
