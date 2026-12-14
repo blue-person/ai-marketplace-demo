@@ -1,0 +1,34 @@
+﻿
+
+ID          : EVID-AD02-01
+Estado      : Consulta ejecutada
+Captura     : EVID-AD02-01_Estado-servicios-Docker.png
+Comando     : docker --version; docker compose version; docker compose ps
+Descripcion : Versiones y estado de los contenedores.
+
+ID          : EVID-AD02-02
+Estado      : Montajes consultados
+Captura     : EVID-AD02-02_Volumen-persistente-MySQL.png
+Comando     : docker inspect del contenedor db
+Descripcion : Volumen persistente y rutas montadas en MySQL.
+
+ID          : EVID-AD02-03
+Estado      : No se declara servicio backup
+Captura     : EVID-AD02-03_Inventario-servicios-Docker-Compose.png
+Comando     : docker compose config --services
+Descripcion : Servicios declarados y existencia de servicio de respaldos.
+
+ID          : EVID-AD02-04
+Estado      : No existe directorio local
+Captura     : EVID-AD02-04_Ausencia-respaldos-locales.png
+Comando     : Test-Path ".\backups"; Get-ChildItem ".\backups" -Force
+Descripcion : Existencia y contenido del directorio local de respaldos.
+
+ID          : EVID-AD02-05
+Estado      : Inventario obtenido
+Captura     : EVID-AD02-05_Inventario-tablas-MySQL.png
+Comando     : Consulta information_schema.TABLES
+Descripcion : Inventario de tablas, motor, filas estimadas y tamaños.
+
+
+

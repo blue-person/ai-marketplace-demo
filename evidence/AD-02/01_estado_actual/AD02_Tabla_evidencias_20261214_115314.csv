@@ -1,0 +1,6 @@
+﻿"ID","Estado","Captura","Comando","Descripcion"
+"EVID-AD02-01","Consulta ejecutada","EVID-AD02-01_Estado-servicios-Docker.png","docker --version; docker compose version; docker compose ps","Versiones y estado de los contenedores."
+"EVID-AD02-02","Montajes consultados","EVID-AD02-02_Volumen-persistente-MySQL.png","docker inspect del contenedor db","Volumen persistente y rutas montadas en MySQL."
+"EVID-AD02-03","No se declara servicio backup","EVID-AD02-03_Inventario-servicios-Docker-Compose.png","docker compose config --services","Servicios declarados y existencia de servicio de respaldos."
+"EVID-AD02-04","No existe directorio local","EVID-AD02-04_Ausencia-respaldos-locales.png","Test-Path "".\backups""; Get-ChildItem "".\backups"" -Force","Existencia y contenido del directorio local de respaldos."
+"EVID-AD02-05","Inventario obtenido","EVID-AD02-05_Inventario-tablas-MySQL.png","Consulta information_schema.TABLES","Inventario de tablas, motor, filas estimadas y tamaños."

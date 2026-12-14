@@ -1,0 +1,10 @@
+﻿certs
+mailpit
+mock-api
+db
+seed
+backend
+worker
+dispatcher
+retention
+web

@@ -1,0 +1,10 @@
+﻿AD-02 - PRUEBA DE RESTAURACION
+Fecha: 12/14/2026 14:47:49
+Contenedor: ad01-mysql-test
+Base destino: ad02_restore_test
+Base original: No modificada
+Base AD-01: No modificada
+Respaldo: AD02_MySQL_20261214_122923.zip
+SHA-256: Coincidente
+Tablas restauradas: 12
+Resultado: Restauracion importada y tablas consultables.

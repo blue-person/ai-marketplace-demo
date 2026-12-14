@@ -1,0 +1,13 @@
+﻿TABLE_NAME	ENGINE	TABLE_ROWS	DATA_LENGTH	INDEX_LENGTH
+accounts	InnoDB	12	16384	65536
+agents	InnoDB	5	16384	49152
+api_keys	InnoDB	7	16384	16384
+audit_events	InnoDB	34	16384	49152
+email_tokens	InnoDB	0	16384	16384
+executions	InnoDB	9	16384	81920
+ledger_entries	InnoDB	25	16384	65536
+login_throttle	InnoDB	7	16384	16384
+privacy_deletion_requests	InnoDB	0	16384	49152
+scheduled_executions	InnoDB	3	16384	65536
+sessions	InnoDB	1	16384	16384
+transfers	InnoDB	0	16384	32768
