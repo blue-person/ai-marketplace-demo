@@ -1,0 +1,57 @@
+# Serves the SPA over HTTPS and proxies /api to the backend over TLS
+server {
+
+    # Port above 1024 so the unprivileged user can listen
+    listen 8443 ssl;
+    http2 on;
+    server_name _;
+
+    # Certificate and key made by the certs service
+    ssl_certificate /certs/server/cert.pem;
+    ssl_certificate_key /certs/server/key.pem;
+
+    # Intermediate configuration of Mozilla
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+    ssl_prefer_server_ciphers off;
+
+    # A tunnel on this machine arrives from the Docker gateway and sends the client address in X-Forwarded-For
+    set_real_ip_from 172.18.0.1;
+    real_ip_header X-Forwarded-For;
+
+    # Hide the nginx version in headers and error pages
+    server_tokens off;
+
+    # Security headers for every response and error page set only here
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Strict-Transport-Security "max-age=86400" always;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Robots reach the backend directly so this path returns 404
+    location /api/internal/ {
+        return 404;
+    }
+
+    # Proxies the API to the backend over verified TLS
+    location /api/ {
+        proxy_pass https://backend:8000;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /certs/ca/ca.pem;
+        proxy_ssl_name backend;
+        proxy_ssl_server_name on;
+        proxy_ssl_protocols TLSv1.3;
+        proxy_set_header Host backend;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+
+    # Unknown paths return index.html for the SPA routes
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

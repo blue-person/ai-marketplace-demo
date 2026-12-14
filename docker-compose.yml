@@ -139,6 +139,10 @@ services:
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
+
+      DB_RETENTION_USER: audit_retention
+      DB_RETENTION_PASSWORD: AD01_Retention_2026_Academic!
+
       SMTP_HOST: mailpit
       PUBLIC_URL: ${PUBLIC_URL:-https://localhost:8443}
       SECURITY_CONTACT_EMAIL: ${SECURITY_CONTACT_EMAIL:-}
@@ -166,6 +170,31 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+
+
+
+  # Daily retention of audit events older than 12 months
+  retention:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    command: ["sh", "-c", "while true; do sleep 86400; python -m app.audit_retention --apply; done"]
+    environment:
+      DB_HOST: db
+      DB_USER: audit_retention
+      DB_PASSWORD: AD01_Retention_2026_Academic!
+      DB_RETENTION_USER: audit_retention
+      DB_RETENTION_PASSWORD: AD01_Retention_2026_Academic!
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      TLS_CA_FILE: /certs/ca/ca.pem
+    volumes:
+      - tls-ca:/certs/ca:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+
 
   # C++ robot that approves complete registrations on a timer
   worker:
@@ -212,7 +241,7 @@ services:
   web:
     build: ./frontend
     ports:
-      - "8443:8443"
+      - "127.0.0.1:8443:8443"
     volumes:
       # Made by the certs service with the CA certificate and this server pair
       - tls-ca:/certs/ca:ro
@@ -233,3 +262,4 @@ volumes:
   tls-mailpit:
   tls-mock-api:
   tls-dev:
+

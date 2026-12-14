@@ -1,0 +1,9 @@
+AD-01 - PRUEBA AISLADA
+Fecha: 2026-12-13 22:29:50
+Contenedor: ad01-mysql-test
+Red Docker: ai-marketplace-demo_default
+Base de datos: ad01_test
+Usuario de prueba: ad01_app
+Puerto publicado: ninguno
+Base de producción: no utilizada
+Anonimización: no ejecutada

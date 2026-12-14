@@ -679,3 +679,177 @@ def test_the_account_and_the_acceptance_are_written_in_one_transaction(monkeypat
 	assert auth._create_account(values, {"role": "company"}) == "tok"
 	assert ("audit", "privacy_accepted", (9, 9), {"details": {"version": PRIVACY_NOTICE_VERSION}}) in calls
 	assert calls[0] == ("begin",) and calls[-1] == ("commit",)
+
+
+# Fake the deletion request database and return the calls with a client
+def _deletion_client(
+    monkeypatch,
+    email_verified=True,
+    password_ok=True,
+    seconds_left=None,
+    pending=None,
+    lock=None,
+):
+    calls = []
+    user = USER
+
+    account = {
+        "password_hash": "stored-hash",
+        "email_verified_at": "2026-12-12 10:00:00" if email_verified else None,
+    }
+
+    monkeypatch.setattr(security, "current_user", lambda: user)
+    monkeypatch.setattr(auth, "current_user", lambda: user)
+    monkeypatch.setattr(auth, "query", lambda *args, **kwargs: account)
+
+    monkeypatch.setattr(
+        auth.login_throttle,
+        "reserve_attempt",
+        lambda email: calls.append(("reserve", email))
+        or Reservation(seconds_left=seconds_left, **(lock or {})),
+    )
+    monkeypatch.setattr(auth.login_throttle, "clear", lambda email: calls.append(("clear", email)))
+    monkeypatch.setattr(
+        auth.login_throttle,
+        "record_lock",
+        lambda *args: calls.append(("record_lock",)),
+    )
+    monkeypatch.setattr(
+        auth.recovery,
+        "warn_of_lock",
+        lambda email, seconds: calls.append(("warn", email, seconds)),
+    )
+    monkeypatch.setattr(
+        auth,
+        "verify_password",
+        lambda stored, password: calls.append(("verify", stored)) or password_ok,
+    )
+    monkeypatch.setattr(
+        auth.audit,
+        "record_alone",
+        lambda *args, **kwargs: calls.append(("audit_alone", args[0])),
+    )
+
+    class Tx:
+        def query(self, sql, params=(), one=False):
+            if "SELECT id, due_at" in sql:
+                calls.append(("check_pending",))
+                return pending
+
+            if "SELECT requested_at, verified_at, due_at" in sql:
+                calls.append(("read_request",))
+                return {
+                    "requested_at": "2026-12-12 10:00:00",
+                    "verified_at": "2026-12-12 10:00:00",
+                    "due_at": "2027-12-12 10:00:00",
+                }
+
+            raise AssertionError(f"Unexpected query: {sql}")
+
+        def insert(self, sql, params=()):
+            calls.append(("insert", sql, params))
+            return 17
+
+    @contextmanager
+    def fake_transaction():
+        calls.append(("begin",))
+        yield Tx()
+        calls.append(("commit",))
+
+    monkeypatch.setattr(auth, "transaction", fake_transaction)
+    monkeypatch.setattr(
+        auth.audit,
+        "record",
+        lambda tx, *args, **kwargs: calls.append(("audit", args[0], kwargs)),
+    )
+
+    return calls, _client()
+
+
+# Body of a personal-data deletion request
+def _deletion_request(client, **changes):
+    body = {
+        "confirm": True,
+        "current_password": "Old-password-1!",
+    }
+    return client.post(
+        "/api/auth/privacy/deletion-request",
+        json={**body, **changes},
+    )
+
+
+# A deletion request requires explicit confirmation
+def test_deletion_request_requires_explicit_confirmation(monkeypatch):
+    calls, client = _deletion_client(monkeypatch)
+    response = _deletion_request(client, confirm=False)
+    assert response.status_code == 400
+    assert calls == []
+
+
+# An unverified email cannot request personal-data deletion
+def test_deletion_request_requires_verified_email(monkeypatch):
+    calls, client = _deletion_client(monkeypatch, email_verified=False)
+    response = _deletion_request(client)
+    assert response.status_code == 403
+    assert calls == []
+
+
+# A locked account cannot submit a deletion request
+def test_deletion_request_respects_the_password_attempt_limit(monkeypatch):
+    calls, client = _deletion_client(monkeypatch, seconds_left=300)
+    response = _deletion_request(client)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "300"
+    assert "verify" not in [call[0] for call in calls]
+
+
+# An incorrect password is audited and refused
+def test_deletion_request_refuses_an_incorrect_password(monkeypatch):
+    calls, client = _deletion_client(monkeypatch, password_ok=False)
+    response = _deletion_request(client)
+    assert response.status_code == 403
+    assert ("audit_alone", "privacy_deletion_requested") in calls
+    assert "clear" not in [call[0] for call in calls]
+    assert "begin" not in [call[0] for call in calls]
+
+
+# A pending request prevents a second deletion request
+def test_deletion_request_refuses_a_duplicate_pending_request(monkeypatch):
+    calls, client = _deletion_client(
+        monkeypatch,
+        pending={"id": 12, "due_at": "2027-12-12 10:00:00"},
+    )
+    response = _deletion_request(client)
+    assert response.status_code == 409
+    assert "insert" not in [call[0] for call in calls]
+    assert "audit" not in [call[0] for call in calls]
+
+
+# A valid request is registered and audited in one transaction
+def test_deletion_request_is_registered_with_twelve_months_retention(monkeypatch):
+    calls, client = _deletion_client(monkeypatch)
+    response = _deletion_request(client)
+
+    assert response.status_code == 201
+    body = response.get_json()
+
+    assert body["request"]["id"] == 17
+    assert body["request"]["status"] == "pending"
+    assert body["request"]["due_at"] == "2027-12-12 10:00:00"
+
+    insert_call = next(call for call in calls if call[0] == "insert")
+    assert "INTERVAL 12 MONTH" in insert_call[1]
+
+    assert ("audit", "privacy_deletion_requested", {
+        "details": {
+            "request_id": 17,
+            "retention_months": 12,
+            "due_at": "2027-12-12 10:00:00",
+        }
+    }) in calls
+
+    names = [call[0] for call in calls]
+    assert names.index("begin") < names.index("insert")
+    assert names.index("insert") < names.index("audit")
+    assert names.index("audit") < names.index("commit")
+

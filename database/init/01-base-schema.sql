@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS accounts (
     status         ENUM('pending', 'active', 'rejected', 'suspended') NOT NULL DEFAULT 'pending',
     created_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at     TIMESTAMP     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    deactivated_at TIMESTAMP     NULL DEFAULT NULL,
     CONSTRAINT uq_accounts_email UNIQUE (email),
     INDEX ix_accounts_status (status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

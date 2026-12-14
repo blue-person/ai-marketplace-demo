@@ -110,6 +110,124 @@ def _locked_response(seconds: int):
 	return response
 
 
+# Register a verified personal-data deletion request.
+# The retention period starts after password verification.
+@bp.post("/privacy/deletion-request")
+@login_required
+def request_personal_data_deletion():
+    user = current_user()
+    data = read_json_object()
+
+    # Require explicit confirmation from the account owner.
+    if data.get("confirm") is not True:
+        abort(400, description="Explicit confirmation is required.")
+
+    current_password = str(data.get("current_password", ""))
+    if not current_password or len(current_password) > MAX_PASSWORD_LENGTH:
+        abort(400, description="Enter your current password.")
+
+    # The account must have a verified email address.
+    account = query(
+        """
+        SELECT password_hash, email_verified_at
+        FROM accounts
+        WHERE id = %s
+        """,
+        (user["id"],),
+        one=True,
+    )
+
+    if account is None or account["email_verified_at"] is None:
+        abort(403, description="A verified email address is required.")
+
+    # Apply the same attempt limit used by password changes.
+    reservation = login_throttle.reserve_attempt(user["email"])
+    if reservation.seconds_left is not None:
+        return _locked_response(reservation.seconds_left)
+
+    # Verify the current password before registering the request.
+    if not verify_password(account["password_hash"], current_password):
+        audit.record_alone(
+            "privacy_deletion_requested",
+            "failure",
+            user["id"],
+            user["id"],
+            details={"reason": "incorrect_password"},
+        )
+        _announce_lock(reservation, user["email"], user["id"])
+        abort(403, description="The current password is not correct.")
+
+    login_throttle.clear(user["email"])
+
+    try:
+        with transaction() as tx:
+            # Prevent a second pending request for the same account.
+            pending = tx.query(
+                """
+                SELECT id, due_at
+                FROM privacy_deletion_requests
+                WHERE account_id = %s
+                  AND processed_at IS NULL
+                FOR UPDATE
+                """,
+                (user["id"],),
+                one=True,
+            )
+
+            if pending:
+                abort(409, description="A deletion request is already pending.")
+
+            # Start the 12-month period after password verification.
+            request_id = tx.insert(
+                """
+                INSERT INTO privacy_deletion_requests
+                    (account_id, verified_at, due_at)
+                VALUES
+                    (%s, UTC_TIMESTAMP(6),
+                     DATE_ADD(UTC_TIMESTAMP(6), INTERVAL 12 MONTH))
+                """,
+                (user["id"],),
+            )
+
+            request_data = tx.query(
+                """
+                SELECT requested_at, verified_at, due_at
+                FROM privacy_deletion_requests
+                WHERE id = %s
+                """,
+                (request_id,),
+                one=True,
+            )
+
+            # Record the successful request in the same transaction.
+            audit.record(
+                tx,
+                "privacy_deletion_requested",
+                "success",
+                user["id"],
+                user["id"],
+                details={
+                    "request_id": request_id,
+                    "retention_months": 12,
+                    "due_at": str(request_data["due_at"]),
+                },
+            )
+
+    except DuplicateError:
+        abort(409, description="A deletion request is already pending.")
+
+    return jsonify(
+        message="Your personal-data deletion request has been registered.",
+        request={
+            "id": request_id,
+            "requested_at": str(request_data["requested_at"]),
+            "verified_at": str(request_data["verified_at"]),
+            "due_at": str(request_data["due_at"]),
+            "status": "pending",
+        },
+    ), 201
+
+
 # Read the optional profile fields and check them
 def _read_profile(data: dict) -> tuple:
 	organization = str(data.get("organization", "")).strip()

@@ -1,0 +1,167 @@
+{
+  "fecha_utc": "2026-12-14T04:47:37.581088Z",
+  "entorno": "ad01_test - contenedor aislado",
+  "cuenta_ficticia_id": 4,
+  "agente_ficticio_id": 4,
+  "solicitud_id": 4,
+  "preview_vencidas_antes": 1,
+  "resultado_anonimizar_account": true,
+  "preview_vencidas_despues": 0,
+  "verificaciones": {
+    "funcion_retorna_true": true,
+    "id_cuenta_preservado": true,
+    "cuenta_anonimizada": true,
+    "cuenta_suspendida": true,
+    "sesion_revocada": true,
+    "token_invalidado": true,
+    "api_key_revocada": true,
+    "programacion_cancelada": true,
+    "prompt_programado_anonimizado": true,
+    "solicitud_marcada_procesada": true,
+    "ledger_sin_cambios": true,
+    "transfers_sin_cambios": true,
+    "audit_events_sin_cambios": true,
+    "execution_completed_prompt_anonimizado": true,
+    "execution_completed_response_anonimizada": true,
+    "execution_failed_prompt_anonimizado": true,
+    "execution_failed_reason_anonimizado": true,
+    "execution_ids_costos_y_relaciones_preservados": true,
+    "agente_conservado_sin_modificaciones": true
+  },
+  "todas_las_verificaciones_correctas": true,
+  "observacion": "agents permanece sin modificaciones; la función actual no anonimiza campos de esa tabla. audit_events permanece sin modificaciones.",
+  "estado_final": {
+    "account": [
+      {
+        "id": 4,
+        "name": "Cuenta anonimizada 4",
+        "email": "anon-4@example.invalid",
+        "password_hash": "!ANONYMIZED-4!",
+        "role": "developer",
+        "status": "suspended",
+        "balance": "25.0000",
+        "organization": null,
+        "country": null,
+        "referral_code": null,
+        "referred_by": null,
+        "email_verified_at": null,
+        "deactivated_at": "2026-12-14 04:47:37"
+      }
+    ],
+    "session": [
+      {
+        "id_hash": "5883a7ba6141bbc10823f98cdf7d4fdd65b242a32dc4ab5da369376017690237",
+        "account_id": 4,
+        "created_at": "2026-12-14 04:47:37.542507",
+        "last_seen_at": "2026-12-14 04:47:37.542507",
+        "revoked_at": "2026-12-14 04:47:37.571187"
+      }
+    ],
+    "email_tokens": [
+      {
+        "token_hash": "25dcc957cc9eb3083cfe22ec1980a6b7697823d81218c0aee71f812ec7be78a4",
+        "account_id": 4,
+        "purpose": "verify_email",
+        "created_at": "2026-12-14 04:47:37.545000",
+        "expires_at": "2026-12-15 04:47:37.545000",
+        "used_at": "2026-12-14 04:47:37.571000"
+      }
+    ],
+    "api_keys": [
+      {
+        "account_id": 4,
+        "key_hash": "85256bd5fe94f6f570d8bab0303b3676aa478aaa147c6d0194573a5b5e5ac235",
+        "key_prefix": "REVOKED",
+        "created_at": "2026-12-14 04:47:37"
+      }
+    ],
+    "executions": [
+      {
+        "id": 5,
+        "account_id": 4,
+        "agent_id": 4,
+        "developer_id": 4,
+        "idempotency_key": "92d70378-a8a1-4629-b1eb-942262c66ce6",
+        "request_hash": "8f3ef33f66ace3596570b9c45827cc4aa3a87b34f6a24023b59d007be24f52f1",
+        "prompt": "[Contenido anonimizado]",
+        "response": "[Contenido anonimizado]",
+        "cost_usd": "0.00",
+        "developer_share": null,
+        "platform_fee": null,
+        "status": "completed",
+        "failure_reason": null,
+        "created_at": "2026-12-14 04:47:37",
+        "finished_at": "2026-12-14 04:47:37"
+      },
+      {
+        "id": 6,
+        "account_id": 4,
+        "agent_id": 4,
+        "developer_id": 4,
+        "idempotency_key": "18f46d1b-1759-4abc-a71e-470244971c18",
+        "request_hash": "a82b73d071f9f62d230be1ea196e4ea317e5ac76374a784cc726ebf3ea53d769",
+        "prompt": "[Contenido anonimizado]",
+        "response": null,
+        "cost_usd": "0.00",
+        "developer_share": null,
+        "platform_fee": null,
+        "status": "failed",
+        "failure_reason": "anonymized",
+        "created_at": "2026-12-14 04:47:37",
+        "finished_at": "2026-12-14 04:47:37"
+      }
+    ],
+    "schedule": [
+      {
+        "id": 4,
+        "account_id": 4,
+        "agent_id": 4,
+        "kind": "recurring",
+        "prompt": "[Contenido anonimizado]",
+        "interval_seconds": 3600,
+        "threshold_usd": null,
+        "cooldown_seconds": null,
+        "status": "cancelled",
+        "pause_reason": null,
+        "next_run_at": "2026-12-15 04:47:37",
+        "consecutive_failures": 0,
+        "last_run_at": null,
+        "last_outcome": null,
+        "last_execution_id": null,
+        "created_at": "2026-12-14 04:47:37",
+        "updated_at": "2026-12-14 04:47:37"
+      }
+    ],
+    "agent": [
+      {
+        "id": 4,
+        "developer_id": 4,
+        "name": "Agente AD01 042a6ecff5ab",
+        "description": "Descripcion ficticia para prueba AD-01",
+        "price_usd": "1.00",
+        "category": "test",
+        "test_endpoint": "https://example.invalid/test",
+        "model": "test-model",
+        "status": "approved",
+        "rejection_reason": null,
+        "reviewed_by": null,
+        "reviewed_at": null,
+        "created_at": "2026-12-14 04:47:37"
+      }
+    ],
+    "ledger": [],
+    "transfers": [],
+    "audit": [],
+    "request": [
+      {
+        "id": 4,
+        "account_id": 4,
+        "requested_at": "2026-12-14 04:47:37.556767",
+        "verified_at": "2025-11-14 04:47:37.556767",
+        "due_at": "2026-11-14 04:47:37.556767",
+        "processed_at": "2026-12-14 04:47:37",
+        "active_account_id": null
+      }
+    ]
+  }
+}

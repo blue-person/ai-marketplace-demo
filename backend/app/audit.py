@@ -31,6 +31,7 @@ ACTIONS = {
 	"account_suspended": "account",
 	"account_reactivated": "account",
 	"account_renamed": "account",
+	"privacy_deletion_requested": "account",
 	"api_key_renewed": "account",
 	"email_verified": "credential",
 	"password_changed": "credential",

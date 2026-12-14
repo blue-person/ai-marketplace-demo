@@ -53,26 +53,27 @@ def _keep_one_admin(tx, account_id: int) -> None:
 		raise LastAdminError
 
 
+
 # Change the status in one transaction and keep an active administrator
 @retry_on_deadlock
 def change_status(account_id: int, admin_id: int, from_status: str, to_status: str) -> bool:
-	with transaction() as tx:
-		if to_status == "suspended":
-			_keep_one_admin(tx, account_id)
+    with transaction() as tx:
+        if to_status == "suspended":
+            _keep_one_admin(tx, account_id)
 
-		# The condition on the current status makes a repeated request change nothing
-		changed = tx.execute(
-			"UPDATE accounts SET status = %s WHERE id = %s AND status = %s",
-			(to_status, account_id, from_status),
-		)
-		if not changed:
-			return False
-		audit.record(
-			tx,
-			STATUS_EVENTS[to_status],
-			"success",
-			admin_id,
-			account_id,
-			details={"from": from_status, "to": to_status},
-		)
-		return True
+        changed = tx.execute(
+            "UPDATE accounts SET status = %s WHERE id = %s AND status = %s",
+            (to_status, account_id, from_status),
+        )
+        if not changed:
+            return False
+
+        audit.record(
+            tx,
+            STATUS_EVENTS[to_status],
+            "success",
+            admin_id,
+            account_id,
+            details={"from": from_status, "to": to_status},
+        )
+        return True
